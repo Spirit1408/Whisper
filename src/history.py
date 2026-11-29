@@ -182,7 +182,7 @@ class HistoryStore:
                 if version < 2:
                     migrate_results(db)
                 db.execute("""UPDATE jobs SET processing='interrupted'
-                              WHERE processing IN ('capturing','transcribing','transforming')""")
+                              WHERE processing IN ('queued','capturing','transcribing','transforming')""")
                 db.execute("UPDATE jobs SET delivery='unknown' WHERE delivery IN ('dispatching','paste_dispatched')")
         except BaseException:
             db.close()
@@ -260,7 +260,7 @@ class HistoryStore:
     def start(self, job, processing="transcribing", *, auto=False):
         self._execute("""INSERT INTO jobs(id,processing,delivery) VALUES(?,?,?)
                          ON CONFLICT(id) DO UPDATE SET processing=excluded.processing
-                         WHERE jobs.processing='capturing'""", (job, processing, "skipped" if auto else "not_requested"))
+                         WHERE jobs.processing IN ('capturing','queued')""", (job, processing, "skipped" if auto else "not_requested"))
 
     def original(self, job, text, smart, *, auto=False, preset=None, model=""):
         def save(db):
@@ -275,7 +275,7 @@ class HistoryStore:
             changed = db.execute("""INSERT INTO jobs VALUES(?,?,?,'original',?,NULL)
                           ON CONFLICT(id) DO UPDATE SET artifact_id=excluded.artifact_id,
                           processing=excluded.processing, storage='original', delivery=excluded.delivery, error=NULL
-                          WHERE jobs.processing IN ('capturing', 'transcribing') AND jobs.storage='none'""",
+                          WHERE jobs.processing IN ('queued', 'capturing', 'transcribing') AND jobs.storage='none'""",
                        (job, job, "transforming" if smart else "ready", "skipped" if auto else "not_requested"))
             if changed.rowcount != 1:
                 raise StaleAttempt("stale_attempt")
@@ -303,7 +303,7 @@ class HistoryStore:
     def smart_source(self, job):
         return self._call(lambda: self._attempt(self._connection(), job)["source"])
 
-    def start_repeat(self, job, artifact, source, revision, preset, model):
+    def start_repeat(self, job, artifact, source, revision, preset, model, *, queued=False):
         def begin(db):
             changed = db.execute("UPDATE artifacts SET last_job=? WHERE id=? AND trashed=0", (job, artifact))
             if changed.rowcount != 1:
@@ -317,6 +317,8 @@ class HistoryStore:
             db.execute("INSERT INTO attempts VALUES(?,?,?,?,?,?,?)",
                        (job, preset.id, preset.revision, model, source, revision, dest[0] if dest else 0))
             self._attempt(db, job)
+            if queued:
+                db.execute("UPDATE jobs SET processing='queued' WHERE id=?", (job,))
             return db.execute("SELECT storage FROM jobs WHERE id=?", (job,)).fetchone()[0]
         return self._write(begin)
 
@@ -342,7 +344,7 @@ class HistoryStore:
             if processing != "cancelled" and db.execute("SELECT 1 FROM attempts WHERE job_id=?", (job,)).fetchone():
                 self._attempt(db, job)
             changed = db.execute("""UPDATE jobs SET processing=?, error=? WHERE id=?
-            AND processing IN ('capturing','transcribing','transforming')
+            AND processing IN ('queued','capturing','transcribing','transforming')
             AND (?='cancelled' OR artifact_id IS NULL OR EXISTS
                  (SELECT 1 FROM artifacts WHERE id=jobs.artifact_id AND trashed=0))""",
                                  (processing, error, job, processing))

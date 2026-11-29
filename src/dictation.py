@@ -1,4 +1,4 @@
-"""One active request. Inference runs outside the lock that orders cancel and commit."""
+"""One inference slot and one waiting slot. Cancellation and commits share a lock."""
 from __future__ import annotations
 
 from copy import copy
@@ -6,17 +6,32 @@ from dataclasses import dataclass, field, replace
 import logging
 import re
 import threading
+from typing import Protocol
 from uuid import uuid4
 
 from history import StaleAttempt, StorageError
 from postprocessor import SmartFailure
+from presets import Preset
+from resources import memory_error
 
 logger = logging.getLogger(__name__)
 
 
+class TextProcessor(Protocol):
+    enabled: bool
+    model: str
+    preset: Preset
+
+    def process(self, text: str) -> str: ...
+
+
+class SpeechRecognizer(Protocol):
+    def transcribe(self, audio) -> str: ...
+
+
 @dataclass
 class Request:
-    processor: object
+    processor: TextProcessor
     id: str = field(default_factory=lambda: uuid4().hex)
     cancelled: bool = False
     finished: bool = False
@@ -28,6 +43,9 @@ class Request:
     saved_level: str = "original"
     delivery_revoked: threading.Event = field(default_factory=threading.Event)
     cancel_requested: threading.Event = field(default_factory=threading.Event)
+    audio: object | None = None
+    submitted: bool = False
+    running: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,20 +85,28 @@ class Coordinator:
         self.notice = notice
         self.lock = threading.RLock()
         self.active = None
+        self.waiting = None
+        self.delivery_revoked = threading.Event()
         self.closed = False
         self.unsaved = {}
 
-    def admit(self, processor, auto=False):
+    def admit(self, processor, auto=False, *, allow_wait=False):
         with self.lock:
-            if self.closed or self.active is not None:
+            if self.closed or self.waiting is not None:
                 return None
-            self.active = Request(copy(processor), auto=auto)
+            if self.active and (not allow_wait or not self.active.running or self.active.cancel_requested.is_set()):
+                return None
+            job = Request(copy(processor), auto=auto, delivery_revoked=self.delivery_revoked)
             if auto and self.delivery is not None:
                 try:
-                    self.active.target = self.delivery.capture()
+                    job.target = self.delivery.capture()
                 except (OSError, RuntimeError, ValueError):
                     pass
-            return self.active
+            if self.active is None:
+                self.active = job
+            else:
+                self.waiting = job
+            return job
 
     def _finish_status(self, job, processing, error=None):
         try:
@@ -89,16 +115,16 @@ class Coordinator:
             return False
         return True
 
-    def cancel(self, closing=False):
+    def cancel(self, closing=False, *, target=None):
         # An intent commit may be waiting on SQLite with the coordinator lock
         # held. Record the request before waiting for that commit.
-        requested = self.active
+        requested = target if target is not None else self.active
         if requested is not None:
             requested.cancel_requested.set()
         with self.lock:
             self.closed |= closing
-            job = self.active
-            if job is not requested and not closing:
+            job = requested
+            if job is not self.active and job is not self.waiting:
                 return False
             if job is None or job.cancelled or job.finished or job.dispatch_started:
                 return False
@@ -107,30 +133,37 @@ class Coordinator:
                 self._publish(job, replace(job.pending, reason="Paste cancelled"))
             else:
                 self._finish_status(job, "cancelled")
+            if job is self.waiting:
+                self.release(job)
             return True
 
     def release(self, job):
         with self.lock:
             if self.active is job:
-                self.active = None
-                if job.target is not None:
-                    try:
-                        job.target.close()
-                    except OSError:
-                        pass
-                    job.target = None
+                self.active, self.waiting = self.waiting, None
+            elif self.waiting is job:
+                self.waiting = None
+            job.audio = None
+            if job.target is not None:
+                try:
+                    job.target.close()
+                except OSError:
+                    pass
+                job.target = None
 
     def _current(self, job):
-        return self.active is job and not job.cancelled and not job.finished and not self.closed
+        return (self.active is job and not job.cancel_requested.is_set() and not job.cancelled
+                and not job.finished and not self.closed)
 
     def ram_results(self):
         with self.lock:
             return tuple(self.unsaved.values())
 
     def disable_auto(self):
-        job = self.active
-        if job is not None:
-            job.delivery_revoked.set()
+        # Both slots retain this event even while the waiting job is promoted.
+        # Admission and delivery preference changes share the selection lock.
+        self.delivery_revoked.set()
+        self.delivery_revoked = threading.Event()
 
     def _publish(self, job, outcome):
         if job.repeat_artifact:
@@ -221,11 +254,11 @@ class Coordinator:
                 pass  # Still obtain the user's text for manual recovery.
         try:
             original = transcribe(audio)
-        except Exception:
+        except Exception as exc:
             with self.lock:
                 if self._current(job):
                     job.finished = True
-                    self._finish_status(job, "failed", "stt_failed")
+                    self._finish_status(job, "failed", "stt_memory" if memory_error(exc) else "stt_failed")
                     raise
             return
         with self.lock:
@@ -259,13 +292,26 @@ class Coordinator:
 
     def prepare_repeat(self, job, artifact, source, revision):
         with self.lock:
-            if not self._current(job) or job.auto:
+            queued = job is self.waiting
+            if (not queued and not self._current(job)) or job.auto or (
+                    queued and artifact == (self.active.repeat_artifact or self.active.id)):
                 raise StaleAttempt("repeat_unavailable")
             job.saved_level = self.store.start_repeat(job.id, artifact, source, revision,
-                                                     job.processor.preset, job.processor.model)
+                                                     job.processor.preset, job.processor.model, queued=queued)
             job.repeat_artifact = artifact
 
     def run_repeat(self, job):
+        if job.submitted:
+            with self.lock:
+                if not self._current(job):
+                    return
+                try:
+                    self.store.start(job.id, "transforming")
+                except StorageError:
+                    self._finish_status(job, "cancelled")
+                    if self.notice:
+                        self.notice("Queued operation could not start. Saved versions are available.")
+                    return
         self._transform(job, "")
 
     def _stale(self, job):
@@ -305,8 +351,8 @@ class Coordinator:
             candidate = job.processor.process(original) if job.processor.enabled else original
         except SmartFailure as exc:
             failure = exc
-        except Exception:
-            failure = SmartFailure("smart_failed")
+        except Exception as exc:
+            failure = SmartFailure("smart_memory" if memory_error(exc) else "smart_failed")
         with self.lock:
             if not self._current(job) or job.cancel_requested.is_set():
                 return

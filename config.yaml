@@ -11,6 +11,14 @@ model:
 # "auto" detects the language per dictation; a fixed code is slightly faster/more accurate.
 language: "auto"
 
+# balanced: configured STT, manual LLM load. performance: also preload for
+# saved Smart in dedicated mode. economy: CPU int8 STT to free GPU memory.
+resource_policy: "balanced"
+# dedicated loads a private instance on an empty default local service.
+lm_service: "shared"
+# Optional LM Studio idle expiry, applied only when creating a dedicated instance.
+dedicated_idle_seconds: null
+
 audio:
   # null = system default input; or a device index/name substring.
   # List devices: .venv\Scripts\python.exe -m sounddevice
@@ -24,7 +32,7 @@ min_record_seconds: 0.3
 postprocess:
   enabled: false
   base_url: "http://localhost:1234/v1"
-  model: "" # empty = whatever model is loaded in LM Studio
+  model: "" # prefer the recommended Qwen2.5 14B or a single ready instance
   timeout_seconds: 10
 
 # Beep on recording start/stop

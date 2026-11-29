@@ -14,10 +14,13 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from collections import Counter
+from uuid import uuid4
 
 import requests
 
 from local_http import LocalEndpointError, local_base, request
+from resources import memory_error
 
 logger = logging.getLogger(__name__)
 
@@ -28,11 +31,17 @@ _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 class LMStudioManager:
     """Locate and control LM Studio via its `lms` command-line tool."""
 
-    def __init__(self, base_url: str = "http://localhost:1234/v1", closing=None):
+    def __init__(self, base_url: str = "http://localhost:1234/v1", closing=None, *, dedicated=False,
+                 idle_seconds=None):
         self.base_url = base_url.rstrip("/")
         self._closing = closing if closing is not None else threading.Event()
         self._lms_path: str | None = None
         self._lms_searched = False
+        self.dedicated = dedicated
+        self.idle_seconds = idle_seconds
+        self.owned = {}  # Only identifiers returned by a successful load in this process.
+        self.load_error = ""
+        self._load_lock = threading.Lock()
 
     # --- CLI discovery -------------------------------------------------
 
@@ -87,6 +96,8 @@ class LMStudioManager:
                 [lms, *args],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
                 creationflags=_NO_WINDOW,
             )
@@ -137,32 +148,65 @@ class LMStudioManager:
             (m["modelKey"], m["displayName"] if isinstance(m.get("displayName"), str) else m["modelKey"])
             for m in data
             if isinstance(m, dict) and m.get("type") == "llm" and isinstance(m.get("modelKey"), str)
-            and m["modelKey"]
+            and m["modelKey"] and not m.get("deviceIdentifier")
         ]
 
+    def native_models(self, timeout=2):
+        """Installed files with their resident instances, including non-default endpoints."""
+        try:
+            models = request("GET", self.base_url, "/api/v1/models", timeout=timeout).json()["models"]
+            return [m for m in models if isinstance(m, dict) and m.get("type") == "llm"
+                    and isinstance(m.get("key"), str) and isinstance(m.get("loaded_instances"), list)]
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            return []
+
+    def instance_rows(self):
+        rows = self._run_json(["ps", "--json"], timeout=5)
+        if isinstance(rows, list):
+            return [m for m in rows if isinstance(m, dict) and m.get("type") == "llm"]
+        return self._http_rows()
+
+    def _http_rows(self, timeout=2):
+        models = self.native_models(timeout)
+        if models:
+            return [{"modelKey": m["key"], "identifier": i.get("id")} for m in models
+                    for i in m["loaded_instances"] if isinstance(i, dict)]
+        # Older LM Studio versions expose an explicit residency flag in v0.
+        try:
+            data = request("GET", self.base_url, "/api/v0/models", timeout=timeout).json()["data"]
+            return [{"modelKey": m["id"], "identifier": m["id"]} for m in data if isinstance(m, dict)
+                    and m.get("type") == "llm" and m.get("state") == "loaded" and isinstance(m.get("id"), str)]
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            return []
+
+    def ready_instances(self, rows):
+        keys = Counter(r.get("modelKey") for r in rows if isinstance(r.get("modelKey"), str))
+        ids = Counter(r.get("identifier") for r in rows if isinstance(r.get("identifier"), str))
+        ready = {}
+        for r in rows:
+            key, identifier = r.get("modelKey"), r.get("identifier")
+            if not isinstance(key, str) or not isinstance(identifier, str) or not identifier:
+                continue
+            if r.get("deviceIdentifier"):
+                continue
+            if keys[key] != 1 or ids[identifier] != 1 or r.get("status", "idle") != "idle" or r.get("queued"):
+                continue
+            if not self.dedicated or self.owned.get(key) == identifier:
+                ready[key] = identifier
+        return ready
+
     def loaded_llms(self) -> dict[str, str]:
-        """Map downloaded keys to unambiguous inference instance identifiers."""
-        data = self._run_json(["ps", "--json"], timeout=15)
-        if not isinstance(data, list):
-            # /v1/models can include *unloaded* JIT candidates. Require an
-            # explicit loaded state when there is no usable CLI response.
-            if self._closing.is_set():
-                return {}
-            try:
-                packet = request("GET", self.base_url, "/api/v0/models", timeout=2).json()
-                return {m["id"]: m["id"] for m in packet["data"] if isinstance(m, dict)
-                        and m.get("type") == "llm" and m.get("state") == "loaded"
-                        and isinstance(m.get("id"), str)}
-            except (requests.RequestException, ValueError, KeyError, TypeError):
-                return {}
-        instances: dict[str, list[str]] = {}
-        for m in data:
-            if isinstance(m, dict) and m.get("type") == "llm":
-                key = m.get("modelKey")
-                identifier = m.get("identifier") or key
-                if isinstance(key, str) and isinstance(identifier, str) and identifier:
-                    instances.setdefault(key, []).append(identifier)
-        return {key: ids[0] for key, ids in instances.items() if len(ids) == 1}
+        return self.ready_instances(self.instance_rows())
+
+    def still_ready(self, key, identifier, timeout):
+        if self.available:
+            rows = self._run_json(["ps", "--json"], timeout=min(3, timeout))
+            if not isinstance(rows, list):
+                return False
+            rows = [r for r in rows if isinstance(r, dict) and r.get("type") == "llm"]
+        else:
+            rows = self._http_rows(min(1, timeout / 2))
+        return self.ready_instances(rows).get(key) == identifier
 
     # --- actions -------------------------------------------------------
 
@@ -173,6 +217,11 @@ class LMStudioManager:
 
     def load_model(self, model_key: str, timeout: float = 300.0) -> bool:
         """Load a model into memory. Blocks until loaded or the timeout."""
+        with self._load_lock:
+            self.load_error = "model load failed"
+            return self._load_model(model_key, timeout)
+
+    def _load_model(self, model_key, timeout):
         if not model_key or model_key.startswith("-") or model_key not in dict(self.list_llms()):
             return False
         running = self._run_json(["ps", "--json"], timeout=15)
@@ -180,6 +229,23 @@ class LMStudioManager:
             return False
         matches = [m for m in running if isinstance(m, dict) and m.get("modelKey") == model_key]
         if matches:
-            return len(matches) == 1
-        result = self._run(["load", model_key, "-y"], timeout=timeout)
-        return result is not None and result.returncode == 0
+            self.load_error = "model already resident, busy or ambiguous"
+            return model_key in self.ready_instances([r for r in running if isinstance(r, dict)])
+        if self.dedicated and running:
+            self.load_error = "dedicated load requires an empty service"
+            return False
+        identifier = "dictation-" + uuid4().hex
+        args = ["load", model_key, "--identifier", identifier, "--parallel", "1"]
+        if self.dedicated:
+            args += ["-c", "4096", "--gpu", "max"]
+            if self.idle_seconds:
+                args += ["--ttl", str(self.idle_seconds)]
+        result = self._run([*args, "-y"], timeout=timeout)
+        if result is None or result.returncode:
+            if result and memory_error((result.stderr or "") + (result.stdout or "")):
+                self.load_error = "insufficient memory to load model"
+            elif result and result.returncode == 137:
+                self.load_error = "model load stopped; check available memory"
+            return False
+        self.owned[model_key] = identifier
+        return True

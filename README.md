@@ -86,6 +86,22 @@ Click **⟳** to check the local service. With the CLI on the default loopback e
 
 Switching models issues no unload command. If there is insufficient memory, choose a smaller local model or manage the shared service yourself. Inference accepts a loopback endpoint and disables HTTP redirects and environment proxies.
 
+**Diagnostics** shows local model files, resident and ready instances, available system RAM, the app working set and GPU 0 memory. It refreshes every five seconds while visible. A missing counter is shown as unavailable. The measured default for mixed presets is Qwen2.5 14B. For models advertising an off switch for reasoning, text processing requests disable thinking. The saved model selection and per-preset overrides take precedence.
+
+While one dictation is processing, record one more or run a preset on another saved entry. **Cancel queued** discards the waiting operation. **Cancel dictation** stops the current capture or cancels the active processing attempt. Accepted work runs in order. After a restart, interrupted jobs are visible in the history of saved entries.
+
+### Resource policies
+
+Set `resource_policy` and `lm_service` in `config.yaml`, then restart.
+
+| Policy | Behaviour |
+|---|---|
+| `balanced` (default) | Warm the configured Whisper backend at startup. Reuse a ready LLM. Use the model selector or refresh to request a load. |
+| `performance` | With `dedicated` service and an active Smart preset, preload its model after Whisper is ready. With a shared service, model loads remain explicit. |
+| `economy` | Use CPU int8 Whisper and load the LLM on request. On the target machine this saved about 1.2 GiB of GPU memory and increased transcription latency. |
+
+The default `shared` service accepts an unambiguous ready instance. Choose `dedicated` for an initially empty local service. The app loads a session-specific ID with 4096 tokens of context, full GPU offload and one prediction slot. Set `dedicated_idle_seconds` to a positive integer for server-managed expiry of that new instance. With the default empty TTL, release it in LM Studio before using a new dedicated session. Results and reproduction commands are in the [M3 benchmark report](docs/M3-BENCHMARK.md).
+
 ### Presets and saved results
 
 Choose **Active preset** for future sessions or **Next operation** for a single dictation or **Run preset**. Raw keeps the source. Smart Strict corrects punctuation and checks the words, numbers and question boundaries. Natural smooths spoken phrasing and Professional changes the register. Prompt Engineer rewrites a request, Translator translates, Formatter structures text, Task Extractor lists tasks, and Summarizer condenses the source.

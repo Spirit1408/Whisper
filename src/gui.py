@@ -111,6 +111,8 @@ class GuiBridge(QObject):
     lm_ready = Signal(bool, object)    # (model_loaded, loaded_key | None)
     lm_selected = Signal(str)
     presets_used = Signal()
+    queue_changed = Signal(bool)
+    diagnostics = Signal(str)
 
 
 class HistoryCard(QFrame):
@@ -273,7 +275,15 @@ class MainWindow(QWidget):
         self.lm_status_label.setObjectName("status")
         lm_row.addWidget(self.lm_status_label)
         lm_row.addStretch()
+        self.diagnostic_btn = QPushButton("Diagnostics")
+        self.diagnostic_btn.setCheckable(True)
+        lm_row.addWidget(self.diagnostic_btn)
         root.addLayout(lm_row)
+        self.diagnostic_label = QLabel()
+        self.diagnostic_label.setTextFormat(Qt.PlainText)
+        self.diagnostic_label.setWordWrap(True)
+        self.diagnostic_label.hide()
+        root.addWidget(self.diagnostic_label)
 
         # LM Studio model selector (enabled once the server is ready)
         self.lm_model_combo = QComboBox()
@@ -356,6 +366,9 @@ class MainWindow(QWidget):
         cancel_btn = QPushButton("Cancel dictation")
         cancel_btn.clicked.connect(self.cancel_requested)
         btn_row.addWidget(cancel_btn)
+        self.cancel_queue_btn = QPushButton("Cancel queued")
+        self.cancel_queue_btn.setEnabled(False)
+        btn_row.addWidget(self.cancel_queue_btn)
         btn_row.addStretch()
         root.addLayout(btn_row)
 
@@ -624,6 +637,9 @@ class MainWindow(QWidget):
     def set_lm_progress(self, text: str) -> None:
         """Show transient progress text emitted by the worker thread."""
         self.lm_status_label.setText(text)
+
+    def show_diagnostics(self, text):
+        self.diagnostic_label.setText(text)
 
     def set_lm_models(self, available: list, loaded_key) -> None:
         """Populate the model dropdown without triggering a load."""

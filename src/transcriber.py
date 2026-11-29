@@ -49,6 +49,8 @@ class Transcriber:
         compute_type: str = "int8_float16",
         language: str = "auto",
         sample_rate: int = 16000,
+        *,
+        on_state=None,
     ):
         self.language = None if language == "auto" else language
         self.sample_rate = sample_rate
@@ -65,8 +67,12 @@ class Transcriber:
         for name in ("model.bin", "tokenizer.json", "config.json"):
             if not (folder / name).is_file():
                 raise FileNotFoundError("Incomplete local Whisper model")
+        if on_state:
+            on_state("installed · loading")
         self.model = WhisperModel(str(folder), device=device, compute_type=compute_type,
                                   local_files_only=True)
+        if on_state:
+            on_state("resident · warming up")
         self._warmup()
         logger.info("Model loaded and warmed up")
 

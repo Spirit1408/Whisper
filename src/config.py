@@ -40,6 +40,9 @@ class AppConfig:
     language: str = "auto"
     min_record_seconds: float = 0.3
     sounds: bool = True
+    resource_policy: str = "balanced"
+    lm_service: str = "shared"
+    dedicated_idle_seconds: int | None = None
     excluded_processes: tuple[str, ...] | None = ()
     model: ModelConfig = field(default_factory=ModelConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
@@ -60,6 +63,12 @@ def load_config(path: Path = CONFIG_PATH) -> AppConfig:
     config.language = raw.get("language", config.language)
     config.min_record_seconds = float(raw.get("min_record_seconds", config.min_record_seconds))
     config.sounds = bool(raw.get("sounds", config.sounds))
+    policy = raw.get("resource_policy", "balanced")
+    config.resource_policy = policy if policy in ("balanced", "performance", "economy") else "balanced"
+    config.lm_service = "dedicated" if raw.get("lm_service") == "dedicated" else "shared"
+    ttl = raw.get("dedicated_idle_seconds")
+    if type(ttl) is int and ttl > 0:
+        config.dedicated_idle_seconds = ttl
     delivery = raw.get("delivery", {})
     excluded = delivery.get("excluded_processes", []) if isinstance(delivery, dict) else None
     def executable_name(value):
