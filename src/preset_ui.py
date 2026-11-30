@@ -1,8 +1,5 @@
 """Preset controls inside the existing dictation window."""
 from dataclasses import replace
-import os
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 import threading
 
 from PySide6.QtCore import Signal
@@ -10,40 +7,10 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
                                QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
                                QVBoxLayout, QWidget)
 
+from i18n import preset_label, tr
 from history import StorageError
+from local_files import local_file, write_new_file
 from presets import BUILTINS, MAX_FILE, InvalidPreset, export_custom, import_custom, new_custom
-
-
-def local_file(filename):
-    path = Path(filename)
-    if os.name == "nt":
-        from ctypes import windll
-        # Reject UNC, device namespaces and mapped network drives before opening
-        # the file. Check the resolved volume too for local junctions.
-        for resolve in (False, True):
-            if resolve:
-                path = path.resolve()
-            if (not path.is_absolute() or len(path.drive) != 2 or path.is_reserved()
-                    or any(":" in part for part in path.parts[1:])
-                    or windll.kernel32.GetDriveTypeW(path.anchor) not in (2, 3, 6)):
-                raise InvalidPreset("local_file_required")
-    return path
-
-
-def write_new_file(path, data):
-    tmp = NamedTemporaryFile(dir=path.parent, prefix=".dictation-preset-", suffix=".tmp", delete=False)
-    staging = Path(tmp.name)
-    try:
-        with tmp:
-            tmp.write(data)
-        # On Windows rename fails when the target exists. link has the same
-        # create-only guarantee on POSIX, where rename would overwrite it.
-        if os.name == "nt":
-            staging.rename(path)
-        else:
-            os.link(staging, path)
-    finally:
-        staging.unlink(missing_ok=True)
 
 
 class PresetSelection:
@@ -69,18 +36,25 @@ class PresetControls(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         self.active = QComboBox()
         self.once = QComboBox()
-        layout.addRow("Active preset", self.active)
-        layout.addRow("Next operation", self.once)
+        self.form = layout
+        layout.addRow(tr("Active preset"), self.active)
+        layout.addRow(tr("Next operation"), self.once)
         buttons = QHBoxLayout()
         for title, action in (("Configure", self.configure), ("New", self.create),
                               ("Import JSON", self.read_file), ("Export JSON", self.write_file)):
-            button = QPushButton(title)
+            button = QPushButton(tr(title))
+            button.setProperty("source",title)
             button.clicked.connect(action)
             buttons.addWidget(button)
         layout.addRow(buttons)
         self.refresh()
         self.active.currentIndexChanged.connect(self._set_active)
         self.once.currentIndexChanged.connect(self._set_once)
+
+    def retranslate(self):
+        self.form.labelForField(self.active).setText(tr("Active preset"))
+        self.form.labelForField(self.once).setText(tr("Next operation"))
+        self.refresh()
 
     def refresh(self):
         state = self.selection
@@ -89,11 +63,11 @@ class PresetControls(QWidget):
                 combo.blockSignals(True)
                 combo.clear()
                 if combo is self.once:
-                    combo.addItem("Use active preset", None)
+                    combo.addItem(tr("Use active preset"), None)
                 for preset in state.definitions.values():
-                    combo.addItem(preset.label, preset.id)
+                    combo.addItem(preset_label(preset), preset.id)
                 if selected and combo.findData(selected) < 0:
-                    combo.addItem("Unavailable preset", selected)
+                    combo.addItem(tr("Unavailable preset"), selected)
                 combo.setCurrentIndex(combo.findData(selected) if selected else 0)
                 combo.blockSignals(False)
 
@@ -134,28 +108,28 @@ class PresetControls(QWidget):
 
     def _edit(self, preset, expected):
         dialog = QDialog(self)
-        dialog.setWindowTitle("Configure preset")
+        dialog.setWindowTitle(tr("Configure preset"))
         layout = QVBoxLayout(dialog)
         form = QFormLayout()
         layout.addLayout(form)
         name = QLineEdit(preset.name)
         name.setMaxLength(80)
         name.setReadOnly(not preset.custom)
-        form.addRow("Name", name)
+        form.addRow(tr("Name"), name)
         instruction = QPlainTextEdit(preset.instruction)
         if preset.custom:
-            form.addRow("Transformation", instruction)
+            form.addRow(tr("Transformation"), instruction)
         model = QLineEdit(preset.model)
-        model.setPlaceholderText("Use global model")
-        form.addRow("Loaded model key", model)
+        model.setPlaceholderText(tr("Use global model"))
+        form.addRow(tr("Loaded model key"), model)
         timeout = QSpinBox()
         timeout.setRange(0, 300)
-        timeout.setSpecialValueText("Use global timeout")
+        timeout.setSpecialValueText(tr("Use global timeout"))
         timeout.setValue(preset.timeout)
-        form.addRow("Timeout (seconds)", timeout)
+        form.addRow(tr("Timeout (seconds)"), timeout)
         language = QLineEdit(preset.language)
         if preset.id == "translator":
-            form.addRow("Target language", language)
+            form.addRow(tr("Target language"), language)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         layout.addWidget(buttons)
         def save():
@@ -164,13 +138,13 @@ class PresetControls(QWidget):
             if self._save(updated, expected):
                 dialog.accept()
             else:
-                dialog.setWindowTitle("Invalid or stale preset — check fields")
+                dialog.setWindowTitle(tr("Invalid or stale preset — check fields"))
         buttons.accepted.connect(save)
         buttons.rejected.connect(dialog.reject)
         dialog.exec()
 
     def read_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Import custom preset", "", "Presets (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Import custom preset"), "", "Presets (*.json)")
         if not path:
             return
         try:
@@ -185,7 +159,7 @@ class PresetControls(QWidget):
         if not preset or not preset.custom:
             self.notice.emit("Select a custom preset to export.")
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Export custom preset to a new file", "", "Presets (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Export custom preset to a new file"), "", "Presets (*.json)")
         if path:
             try:
                 data = export_custom(preset)

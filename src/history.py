@@ -15,6 +15,7 @@ import threading
 import time
 from uuid import uuid4
 
+from artifact_library import maintain, migrate_library, purge, search_expression, trash
 from presets import BUILTINS, Preset, valid_id, validate
 
 logger = logging.getLogger(__name__)
@@ -75,17 +76,37 @@ def migrate_results(db):
     db.execute("PRAGMA user_version=2")
 
 
-SELECT_ENTRY = """SELECT a.rowid AS cursor, a.id, a.created_at AS ts, a.original_text AS original,
+SELECT_ENTRY = """SELECT a.rowid AS cursor, a.id, a.stt_model, a.stt_ms, a.created_at AS ts, a.original_text AS original,
        COALESCE(r.text, a.original_text, a.legacy_text) AS text,
-       a.legacy_text, r.preset_id, r.revision, r.manual, j.id AS job_id, j.processing, j.storage, j.delivery, j.error,
+       a.legacy_text, a.favorite, a.trashed_at, r.preset_id, r.revision, r.manual, j.id AS job_id, j.processing, j.storage, j.delivery, j.error,
        t.preset_id AS attempted_preset, first_job.delivery AS dictation_delivery
        FROM artifacts a LEFT JOIN results r ON r.artifact_id=a.id AND r.preset_id=a.current_preset
        LEFT JOIN jobs j ON j.id=COALESCE(a.last_job,a.id)
        LEFT JOIN jobs first_job ON first_job.id=a.id
-       LEFT JOIN attempts t ON t.job_id=j.id WHERE a.trashed=0"""
+       LEFT JOIN attempts t ON t.job_id=j.id WHERE a.trashed=?"""
 
 
 def valid_preference(key, value):
+    choices = {"theme": ("system", "light", "dark"), "locale": ("en", "ru", "uk", "pt_BR"),
+               "resource_policy": ("balanced", "performance", "economy"),
+               "overlay_corner": ("bottom", "top", "left", "right"),
+               "section": ("Artifacts", "Favorites", "Trash", "Presets", "Models", "Diagnostics", "Settings")}
+    if key in choices:
+        return value in choices[key]
+    if key in ("notifications", "sounds", "overlay_enabled", "navigation_visible", "list_visible", "editor_visible"):
+        return isinstance(value, bool)
+    if key in ("trash_days", "history_days"):
+        return type(value) is int and (1 if key == "trash_days" else 0) <= value <= 36500
+    if key in ("splitter", "geometry"):
+        return isinstance(value, str) and len(value) <= 2048 and all(c in "0123456789abcdef" for c in value)
+    if key == "stt_path":
+        return value is None or isinstance(value,str) and 0 < len(value) <= 32767 and valid_text(value)
+    if key == "last_view":
+        return value is None or (isinstance(value,list) and len(value)==2
+                and isinstance(value[0],str) and 0 < len(value[0]) <= 160
+                and (value[1] in ("original","legacy") or valid_id(value[1])))
+    if key == "overlay_screen":
+        return isinstance(value, str) and len(value) <= 256
     if key == "active_preset":
         return valid_id(value)
     if key == "delivery_mode":
@@ -141,15 +162,19 @@ class HistoryStore:
                 self.reports[source] = ImportReport("import_failed")
 
     def _call(self, operation, *args):
+        return self._submit(operation, *args).result()
+
+    def _submit(self, operation, *args):
+        def safe():
+            try:
+                return operation(*args)
+            except (OSError, sqlite3.Error, UnicodeError) as exc:
+                logger.warning("artifact_store_failed code=%s", getattr(exc, "sqlite_errorcode", 0))
+                raise StorageError("storage_error") from None
         with self._gate:
             if self._closed:
                 raise StorageError("closed")
-            future = self._owner.submit(operation, *args)
-        try:
-            return future.result()
-        except (OSError, sqlite3.Error, UnicodeError) as exc:
-            logger.warning("artifact_store_failed code=%s", getattr(exc, "sqlite_errorcode", 0))
-            raise StorageError("storage_error") from None
+            return self._owner.submit(safe)
 
     def _open(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -157,14 +182,13 @@ class HistoryStore:
         db.row_factory = sqlite3.Row
         try:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2):
+            if version not in (0, 1, 2, 3):
                 raise StorageError("unsupported_schema")
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA synchronous=FULL")
-            if version == 1:
-                # Never overwrite an earlier rollback copy. An interrupted backup has
-                # the partial suffix and the live schema is still v1.
-                backup = self.path.with_name(self.path.name + ".v1-" + uuid4().hex)
+            if version in (1, 2):
+                # The partial copy never replaces the rollback database.
+                backup = self.path.with_name(self.path.name + f".v{version}-" + uuid4().hex)
                 partial = backup.with_suffix(backup.suffix + ".partial")
                 replica = sqlite3.connect(partial)
                 try:
@@ -181,6 +205,8 @@ class HistoryStore:
                         db.execute(ddl)
                 if version < 2:
                     migrate_results(db)
+                if version < 3:
+                    migrate_library(db)
                 db.execute("""UPDATE jobs SET processing='interrupted'
                               WHERE processing IN ('queued','capturing','transcribing','transforming')""")
                 db.execute("UPDATE jobs SET delivery='unknown' WHERE delivery IN ('dispatching','paste_dispatched')")
@@ -262,15 +288,15 @@ class HistoryStore:
                          ON CONFLICT(id) DO UPDATE SET processing=excluded.processing
                          WHERE jobs.processing IN ('capturing','queued')""", (job, processing, "skipped" if auto else "not_requested"))
 
-    def original(self, job, text, smart, *, auto=False, preset=None, model=""):
+    def original(self, job, text, smart, *, auto=False, preset=None, model="", stt_model=None, stt_ms=None):
         def save(db):
             row = db.execute("SELECT original_text FROM artifacts WHERE id=?", (job,)).fetchone()
             if row:
                 if row[0] != text:
                     raise StorageError("original_conflict")
                 return
-            db.execute("INSERT INTO artifacts(id,created_at,original_text) VALUES(?,?,?)",
-                       (job, time.time(), text))
+            db.execute("INSERT INTO artifacts(id,created_at,original_text,stt_model,stt_ms) VALUES(?,?,?,?,?)",
+                       (job, time.time(), text, stt_model, stt_ms))
             # May succeed even if the earlier metadata-only transaction failed.
             changed = db.execute("""INSERT INTO jobs VALUES(?,?,?,'original',?,NULL)
                           ON CONFLICT(id) DO UPDATE SET artifact_id=excluded.artifact_id,
@@ -322,7 +348,7 @@ class HistoryStore:
             return db.execute("SELECT storage FROM jobs WHERE id=?", (job,)).fetchone()[0]
         return self._write(begin)
 
-    def result(self, job, text):
+    def result(self, job, text, processing_ms=None):
         def save(db):
             db.execute("BEGIN IMMEDIATE")
             t = self._attempt(db, job)
@@ -333,6 +359,8 @@ class HistoryStore:
                        source_id=excluded.source_id,source_revision=excluded.source_revision,job_id=excluded.job_id""",
                        (t["artifact_id"], t["preset_id"], text, t["expected_revision"]+1, t["model"],
                         t["preset_revision"], t["source_id"], t["source_revision"], job))
+            db.execute("UPDATE results SET processing_ms=? WHERE artifact_id=? AND preset_id=?",
+                       (processing_ms, t["artifact_id"], t["preset_id"]))
             db.execute("UPDATE artifacts SET current_preset=? WHERE id=?", (t["preset_id"], t["artifact_id"]))
             db.execute("UPDATE jobs SET processing='ready', storage='result', error=NULL WHERE id=?", (job,))
         self._write(save)
@@ -361,7 +389,7 @@ class HistoryStore:
         def begin(db):
             cursor = db.execute("""UPDATE jobs SET delivery='dispatching'
                 WHERE id=? AND processing='ready' AND error IS NULL AND storage=? AND delivery='skipped'
-                AND EXISTS (SELECT 1 FROM artifacts a WHERE a.id=jobs.artifact_id AND a.trashed=0
+                AND EXISTS (SELECT 1 FROM artifacts a WHERE a.id=jobs.artifact_id AND a.trashed=0 AND a.delivery_revoked=0
                       AND COALESCE(a.last_job,a.id)=jobs.id AND (jobs.storage='original'
                       OR EXISTS (SELECT 1 FROM results r WHERE r.artifact_id=a.id AND r.job_id=jobs.id)))""",
                                 (job, storage))
@@ -384,20 +412,28 @@ class HistoryStore:
             return db.execute(sql, args).rowcount
         return self._write(execute)
 
-    def page(self, before=None, limit=50):
+    def page(self, before=None, limit=50, *, section="Artifacts", query="", asynchronous=False):
         def read():
             sql = SELECT_ENTRY
-            args = []
+            args = [int(section == "Trash")]
+            if section == "Favorites":
+                sql += " AND a.favorite=1"
+            if query.strip():
+                expression = search_expression(query)
+                if not expression or section == "Trash":
+                    return []
+                sql += " AND a.rowid IN (SELECT rowid FROM artifact_fts WHERE artifact_fts MATCH ?)"
+                args.append(expression)
             if before is not None:
                 sql += " AND a.rowid < ?"
                 args.append(before)
             rows = self._connection().execute(sql + " ORDER BY a.rowid DESC LIMIT ?", [*args, limit])
             return [dict(row) for row in rows]
-        return self._call(read)
+        return self._submit(read) if asynchronous else self._call(read)
 
     def entry(self, artifact):
         def read():
-            row = self._connection().execute(SELECT_ENTRY + " AND a.id=?", (artifact,)).fetchone()
+            row = self._connection().execute(SELECT_ENTRY + " AND a.id=?", (0, artifact)).fetchone()
             if row is None:
                 raise StaleAttempt("artifact_unavailable")
             return dict(row)
@@ -489,7 +525,43 @@ class HistoryStore:
         self._execute("INSERT OR REPLACE INTO preferences VALUES(?,?)", (key, json.dumps(value)))
 
     def remove(self, entry_id):
-        self._execute("UPDATE artifacts SET trashed=1 WHERE id=?", (entry_id,))
+        def remove_one(db):
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM jobs WHERE artifact_id=? AND delivery='dispatching'", (entry_id,)).fetchone():
+                raise StaleAttempt("delivery_in_progress")
+            trash(db, [entry_id], time.time())
+        self._write(remove_one)
+
+    def favorite(self, artifact, selected):
+        self._execute("UPDATE artifacts SET favorite=? WHERE id=? AND trashed=0", (int(selected), artifact))
+
+    def restore(self, artifact):
+        self._execute("UPDATE artifacts SET trashed=0,trashed_at=NULL,restored_at=? WHERE id=? AND trashed=1", (time.time(), artifact))
+
+    def delete_from_trash(self, artifact):
+        self._write(purge, [artifact])
+
+    def empty_trash_batch(self, cutoff):
+        def empty():
+            db = self._connection()
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                ids = db.execute("SELECT id FROM artifacts WHERE trashed=1 AND trashed_at<=? LIMIT 100",
+                                 (cutoff,)).fetchall()
+                purge(db, [row[0] for row in ids])
+            return len(ids)
+        return self._submit(empty)
+
+    def retention(self, history_days, trash_days, now=None):
+        if not valid_preference("history_days", history_days) or not valid_preference("trash_days", trash_days):
+            raise ValueError("invalid_retention")
+        def work():
+            db = self._connection()
+            before = db.total_changes
+            with db:
+                maintain(db, history_days, trash_days, time.time() if now is None else now)
+            return db.total_changes != before
+        return self._submit(work)
 
     def close(self):
         with self._gate:

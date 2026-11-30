@@ -3,6 +3,8 @@ import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
 import os
+import json
+from pathlib import Path
 import subprocess
 
 
@@ -49,6 +51,25 @@ def memory_snapshot():
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return result
+
+
+def recorded_benchmark(path=None):
+    """Read only summaries of the two primary runs, without starting a model."""
+    path = path or Path(__file__).resolve().parents[1] / "experiments/m3/results.jsonl"
+    rows = []
+    try:
+        with path.open(encoding="utf-8") as stream:
+            for line in stream:
+                record = json.loads(line)
+                if record.get("kind") != "conditions" or record.get("run") not in ("main-14b","main-9b"):
+                    continue
+                summary = record["summary"]
+                latency = summary["latency_all"]
+                rows.append((record["model"], summary["passed"], summary["requests"],
+                             float(latency["p50"]), float(latency["p95"])))
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        return []
+    return rows
 
 
 def memory_error(exc):

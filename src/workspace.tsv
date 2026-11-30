@@ -1,0 +1,270 @@
+Workspace	Рабочая область	Робочий простір	Área de trabalho
+Library	Библиотека	Бібліотека	Biblioteca
+Preferences	Параметры	Параметри	Preferências
+Artifacts	Артефакты	Артефакти	Artefatos
+Favorites	Избранное	Обране	Favoritos
+Trash	Корзина	Кошик	Lixeira
+Presets	Пресеты	Пресети	Predefinições
+Models	Модели	Моделі	Modelos
+Diagnostics	Диагностика	Діагностика	Diagnóstico
+Settings	Настройки	Налаштування	Configurações
+Navigation	Навигация	Навігація	Navegação
+Artifact list	Список артефактов	Список артефактів	Lista de artefatos
+Editor	Редактор	Редактор	Editor
+Commands	Команды	Команди	Comandos
+Command palette	Палитра команд	Палітра команд	Paleta de comandos
+Search artifacts	Поиск артефактов	Пошук артефактів	Buscar artefatos
+Search commands, presets or artifacts	Поиск команд, пресетов и артефактов	Пошук команд, пресетів та артефактів	Buscar comandos, predefinições ou artefatos
+No matches	Совпадений нет	Збігів немає	Nenhum resultado
+No artifacts yet	Артефактов пока нет	Артефактів поки немає	Nenhum artefato ainda
+No favorites yet	В избранном пока пусто	В обраному поки порожньо	Nenhum favorito ainda
+Trash is empty	Корзина пуста	Кошик порожній	A lixeira está vazia
+Select an artifact or start dictating.	Выберите артефакт или начните диктовку.	Виберіть артефакт або почніть диктувати.	Selecione um artefato ou comece a ditar.
+Older entries	Более ранние записи	Попередні записи	Registros anteriores
+Original	Оригинал	Оригінал	Original
+Legacy text · Original unknown	Старая запись · оригинал неизвестен	Старий запис · оригінал невідомий	Registro antigo · original desconhecido
+Version	Версия	Версія	Versão
+Save edit	Сохранить правку	Зберегти правку	Salvar edição
+Discard edit	Отменить правку	Скасувати правку	Descartar edição
+Run preset	Запустить пресет	Запустити пресет	Executar predefinição
+Copy	Копировать	Копіювати	Copiar
+Export text	Экспорт текста	Експорт тексту	Exportar texto
+Move to trash	В корзину	До кошика	Mover para lixeira
+Add to favorites	В избранное	До обраного	Adicionar aos favoritos
+Remove from favorites	Убрать из избранного	Вилучити з обраного	Remover dos favoritos
+Restore	Восстановить	Відновити	Restaurar
+Delete permanently	Удалить навсегда	Видалити назавжди	Excluir permanentemente
+Permanently delete this artifact and its results?	Удалить навсегда артефакт и его результаты?	Видалити назавжди артефакт та його результати?	Excluir definitivamente o artefato e seus resultados?
+Appearance	Оформление	Вигляд	Aparência
+Theme	Тема	Тема	Tema
+System	Системная	Системна	Sistema
+Dark	Тёмная	Темна	Escuro
+Light	Светлая	Світла	Claro
+Interface language	Язык интерфейса	Мова інтерфейсу	Idioma da interface
+Dictation	Диктовка	Диктування	Ditado
+Microphone	Микрофон	Мікрофон	Microfone
+System default microphone	Системный микрофон	Системний мікрофон	Microfone padrão do sistema
+Refresh	Обновить	Оновити	Atualizar
+Start with Windows	Запускать с Windows	Запускати разом із Windows	Iniciar com o Windows
+Sound cues	Звуковые сигналы	Звукові сигнали	Sinais sonoros
+Tray notifications	Уведомления в трее	Сповіщення в треї	Notificações na bandeja
+Delivery	Доставка	Доставка	Entrega
+Artifact Only	Только артефакт	Лише артефакт	Somente artefato
+Auto Paste · verified fields	Автовставка в проверенные поля	Автовставка в перевірені поля	Colar automaticamente em campos verificados
+Floating indicator	Плавающий индикатор	Плавучий індикатор	Indicador flutuante
+Show indicator	Показывать индикатор	Показувати індикатор	Mostrar indicador
+Position	Позиция	Позиція	Posição
+Monitor	Монитор	Монітор	Monitor
+Follow pointer	На экране указателя	На екрані вказівника	Seguir o ponteiro
+Bottom center	Снизу по центру	Знизу в центрі	Inferior central
+Top center	Сверху по центру	Зверху в центрі	Superior central
+Bottom left	Снизу слева	Знизу ліворуч	Inferior esquerdo
+Bottom right	Снизу справа	Знизу праворуч	Inferior direito
+Retention	Хранение	Зберігання	Retenção
+Move to trash after (days)	В корзину через (дней)	До кошика через (днів)	Mover para lixeira após (dias)
+Keep indefinitely	Бессрочно	Безстроково	Manter indefinidamente
+Empty trash after (days)	Срок хранения в корзине (дней)	Зберігати в кошику (днів)	Esvaziar lixeira após (dias)
+Resource policy	Политика ресурсов	Політика ресурсів	Política de recursos
+On next launch	При следующем запуске	Під час наступного запуску	Na próxima inicialização
+Local inference	Локальная обработка	Локальна обробка	Inferência local
+Speech recognition	Распознавание речи	Розпізнавання мовлення	Reconhecimento de fala
+Language model	Языковая модель	Мовна модель	Modelo de linguagem
+Load model	Загрузить модель	Завантажити модель	Carregar modelo
+LM Studio post-processing	Обработка в LM Studio	Обробка в LM Studio	Processamento pelo LM Studio
+Local counters	Локальные показатели	Локальні показники	Métricas locais
+Benchmark	Контрольные замеры	Контрольні виміри	Benchmark
+Short corpus · 48 attempts per model	Короткий корпус · 48 попыток на модель	Короткий корпус · 48 спроб на модель	Corpus curto · 48 tentativas por modelo
+Model	Модель	Модель	Modelo
+Corpus checks	Проверки корпуса	Перевірки корпусу	Verificações do corpus
+Queue	Очередь	Черга	Fila
+Cancel dictation	Отменить диктовку	Скасувати диктування	Cancelar ditado
+Cancel queued	Отменить ожидающую	Скасувати наступну	Cancelar em espera
+No waiting job	Очередь пуста	Черга порожня	Fila vazia
+One waiting job	Одна задача ожидает	Одне завдання очікує	Uma tarefa em espera
+Idle	Ожидание	Очікування	Ocioso
+Listening	Слушаю	Слухаю	Escutando
+Queued	В очереди	У черзі	Na fila
+Transcribing	Распознавание	Розпізнавання	Transcrevendo
+Processing	Обработка	Обробка	Processando
+Saved	Сохранено	Збережено	Salvo
+Fallback	Возврат к оригиналу	Повернення до оригіналу	Original preservado
+Error	Ошибка	Помилка	Erro
+Cancelled	Отменено	Скасовано	Cancelado
+Unavailable	Недоступно	Недоступно	Indisponível
+Time	Время	Час	Tempo
+Storage	Сохранение	Збереження	Armazenamento
+Active preset	Активный пресет	Активний пресет	Predefinição ativa
+Next operation	Разовый пресет	Разовий пресет	Próxima operação
+Use active preset	Использовать активный	Використати активний	Usar predefinição ativa
+Configure	Настроить	Налаштувати	Configurar
+New	Создать	Створити	Criar
+Import JSON	Импорт JSON	Імпорт JSON	Importar JSON
+Export JSON	Экспорт JSON	Експорт JSON	Exportar JSON
+Configure preset	Настройка пресета	Налаштування пресету	Configurar predefinição
+Name	Название	Назва	Nome
+Transformation	Преобразование	Перетворення	Transformação
+Loaded model key	Ключ модели	Ключ моделі	Chave do modelo
+Use global model	Глобальная модель	Глобальна модель	Usar modelo global
+Use global timeout	Глобальный тайм-аут	Глобальний час очікування	Usar tempo limite global
+Timeout (seconds)	Тайм-аут (секунды)	Час очікування (секунди)	Tempo limite (segundos)
+Target language	Язык перевода	Мова перекладу	Idioma de destino
+Save	Сохранить	Зберегти	Salvar
+Cancel	Отмена	Скасувати	Cancelar
+Yes	Да	Так	Sim
+No	Нет	Ні	Não
+Show window	Открыть окно	Відкрити вікно	Abrir janela
+Quit	Выйти	Вийти	Sair
+edited	изменено	змінено	editado
+Ready	Готово	Готово	Pronto
+Reading local counters…	Чтение показателей…	Зчитування показників…	Lendo métricas locais…
+Searching…	Поиск…	Пошук…	Buscando…
+Exported.	Текст экспортирован.	Текст експортовано.	Texto exportado.
+Export failed. Choose a new writable file.	Ошибка экспорта. Выберите новый файл, доступный для записи.	Помилка експорту. Виберіть новий доступний для запису файл.	Falha na exportação. Escolha um novo arquivo gravável.
+ready	готово	готово	pronto
+unavailable	недоступно	недоступно	indisponível
+original	оригинал	оригінал	original
+result	результат	результат	resultado
+legacy	старая запись	старий запис	registro antigo
+none	не сохранено	не збережено	não salvo
+not_requested	только артефакт	лише артефакт	somente artefato
+skipped	пропущено	пропущено	ignorado
+copied	скопировано	скопійовано	copiado
+confirmed	подтверждено	підтверджено	confirmado
+unknown	неизвестно	невідомо	desconhecido
+paste_dispatched	вставка отправлена	вставку надіслано	colagem enviada
+dispatching	вставка выполняется	триває вставка	enviando
+cancelled	отменено	скасовано	cancelado
+fallback	возврат к исходнику	повернення до джерела	original preservado
+failed	сбой	помилка	falha
+interrupted	прервано	перервано	interrompido
+transforming	обработка	обробка	processando
+queued	в очереди	у черзі	na fila
+Initial delivery	Первичная доставка	Початкова доставка	Entrega inicial
+Not saved · RAM only	Не сохранено · в памяти	Не збережено · у пам’яті	Não salvo · na memória
+Unknown date	Дата неизвестна	Дата невідома	Data desconhecida
+Unavailable preset	Недоступный пресет	Недоступний пресет	Predefinição indisponível
+No model loaded	Модель не загружена	Модель не завантажена	Nenhum modelo carregado
+No models found	Модели не найдены	Моделі не знайдено	Nenhum modelo encontrado
+Select a downloaded model	Выберите локальную модель	Виберіть локальну модель	Selecione um modelo local
+select a downloaded model	выберите локальную модель	виберіть локальну модель	selecione um modelo local
+server offline or endpoint is not local	сервер недоступен или адрес не локальный	сервер недоступний або адреса не локальна	servidor offline ou endereço não local
+choose a local model or refresh	выберите модель или обновите список	виберіть модель або оновіть список	selecione um modelo ou atualize a lista
+starting server...	запуск сервера…	запуск сервера…	iniciando servidor…
+checking...	проверка…	перевірка…	verificando…
+loading...	загрузка…	завантаження…	carregando…
+loading local model...	загрузка локальной модели…	завантаження локальної моделі…	carregando modelo local…
+installed · loading	установлена · загрузка	встановлена · завантаження	instalado · carregando
+resident · warming up	в памяти · прогрев	у пам’яті · прогрівання	na memória · aquecendo
+local files unavailable	локальные файлы недоступны	локальні файли недоступні	arquivos locais indisponíveis
+insufficient memory	недостаточно памяти	недостатньо пам’яті	memória insuficiente
+local server offline	локальный сервер недоступен	локальний сервер недоступний	servidor local offline
+server failed to start	не удалось запустить сервер	не вдалося запустити сервер	falha ao iniciar servidor
+model load failed	ошибка загрузки модели	помилка завантаження моделі	falha ao carregar modelo
+no selected model ready	выбранная модель недоступна	вибрана модель недоступна	modelo selecionado indisponível
+local endpoint required	требуется локальный адрес	потрібна локальна адреса	endereço local obrigatório
+service timed out	время ожидания истекло	час очікування минув	tempo limite excedido
+service unavailable	служба недоступна	служба недоступна	serviço indisponível
+invalid or incomplete response	некорректный или неполный ответ	некоректна або неповна відповідь	resposta inválida ou incompleta
+response was truncated	ответ усечён	відповідь обрізано	resposta truncada
+backend error	сбой обработки	помилка обробки	falha no processamento
+insufficient backend memory	недостаточно памяти для обработки	недостатньо пам’яті для обробки	memória insuficiente para processar
+correction changed protected content	корректура изменила защищённый текст	коректура змінила захищений текст	a correção alterou conteúdo protegido
+result does not match preset format	результат не соответствует формату пресета	результат не відповідає формату пресету	o resultado diverge do formato da predefinição
+Waiting for cancelled backend	Ожидание завершения отмены	Очікування завершення скасування	Aguardando cancelamento
+History unavailable.	История недоступна.	Історія недоступна.	Histórico indisponível.
+History unavailable. Use Copy for text in the editor.	История недоступна. Можно скопировать текст редактора.	Історія недоступна. Скопіюйте текст редактора.	Histórico indisponível. Copie o texto do editor.
+Preference could not be saved.	Настройку не удалось сохранить.	Не вдалося зберегти налаштування.	Falha ao salvar a preferência.
+Save or discard the editor changes first.	Сначала сохраните или отмените правку.	Спочатку збережіть або скасуйте правку.	Salve ou descarte a edição primeiro.
+Entry unavailable.	Запись недоступна.	Запис недоступний.	Registro indisponível.
+Entry removed.	Запись перемещена в корзину.	Запис переміщено до кошика.	Registro movido para a lixeira.
+Entry unavailable. Copy can recover your edit.	Запись недоступна. Скопируйте правку из редактора.	Запис недоступний. Скопіюйте правку з редактора.	Registro indisponível. Copie a edição do editor.
+Select a saved entry and edit its text first.	Выберите сохранённую запись и отредактируйте текст.	Виберіть збережений запис і відредагуйте текст.	Selecione um registro salvo e edite o texto.
+Edit saved.	Правка сохранена.	Правку збережено.	Edição salva.
+Edit not saved. Copy your draft or discard it to reload the saved revision.	Правка не сохранена. Скопируйте черновик или отмените правку для загрузки сохранённой версии.	Правку не збережено. Скопіюйте чернетку або скасуйте правку для завантаження збереженої версії.	Edição não salva. Copie o rascunho ou descarte-o para recarregar a versão salva.
+Select a saved version. Save or discard any editor changes first.	Выберите сохранённую версию. Сначала сохраните или отмените правку.	Виберіть збережену версію. Спершу збережіть або скасуйте правку.	Selecione uma versão salva. Salve ou descarte as alterações primeiro.
+Save or discard the editor changes before deleting this entry.	Перед удалением сохраните или отмените правку.	Перед видаленням збережіть або скасуйте правку.	Salve ou descarte as edições antes de excluir o registro.
+History change could not be saved.	Не удалось сохранить изменение истории.	Не вдалося зберегти зміну історії.	Falha ao salvar a alteração do histórico.
+Copy could not be verified. The text is still in the editor.	Копирование не подтверждено. Текст остался в редакторе.	Копіювання не підтверджено. Текст залишився в редакторі.	Não foi possível confirmar a cópia. O texto continua no editor.
+Copied to clipboard.	Скопировано в буфер обмена.	Скопійовано до буфера обміну.	Copiado para a área de transferência.
+Copied to clipboard. Copy status could not be saved.	Текст скопирован. Не удалось сохранить статус.	Текст скопійовано. Не вдалося зберегти статус.	Texto copiado. Falha ao salvar o status da cópia.
+Copy failed. The result is available in the editor.	Копирование не удалось. Результат доступен в редакторе.	Не вдалося скопіювати. Результат доступний у редакторі.	Falha ao copiar. O resultado está no editor.
+Ready. Hold {} to dictate.	Готово. Для диктовки удерживайте {}.	Готово. Для диктування утримуйте {}.	Pronto. Mantenha {} pressionado para ditar.
+Local Whisper files are missing. Set model.name to a complete local snapshot.	Файлы Whisper недоступны. Укажите полный локальный снимок в model.name.	Файли Whisper недоступні. Укажіть повний локальний знімок у model.name.	Faltam arquivos do Whisper. Indique um modelo local completo em model.name.
+Dictation {}. Check local Whisper weights, GPU and hotkey.	Диктовка: {}. Проверьте веса Whisper, GPU и сочетание клавиш.	Диктування: {}. Перевірте ваги Whisper, GPU та сполучення клавіш.	Ditado: {}. Verifique os pesos do Whisper, a GPU e o atalho.
+Cancelled. Any saved Original is in history.	Отменено. Сохранённый оригинал доступен в истории.	Скасовано. Збережений оригінал доступний в історії.	Cancelado. O original salvo está no histórico.
+Queued operation cancelled.	Ожидающая операция отменена.	Операцію в черзі скасовано.	Operação na fila cancelada.
+Preset unavailable. Select an available preset.	Пресет недоступен. Выберите другой пресет.	Пресет недоступний. Виберіть інший пресет.	Predefinição indisponível. Selecione outra.
+Busy. Try again after processing.	Оба слота заняты. Дождитесь окончания обработки.	Обидва слоти зайняті. Дочекайтеся завершення обробки.	As duas vagas estão ocupadas. Aguarde o processamento.
+Source unavailable or changed. Reopen the saved version.	Источник недоступен или изменился. Откройте сохранённую версию.	Джерело недоступне або змінилося. Відкрийте збережену версію.	A origem mudou ou está indisponível. Reabra a versão salva.
+Microphone unavailable. Select an input and try again.	Микрофон недоступен. Выберите вход и повторите.	Мікрофон недоступний. Виберіть вхід і повторіть.	Microfone indisponível. Selecione uma entrada e tente novamente.
+Recording limit exceeded. Try a shorter dictation.	Достигнут предел записи. Попробуйте более короткую диктовку.	Досягнуто межі запису. Спробуйте коротше диктування.	Limite de gravação excedido. Faça um ditado mais curto.
+Processing could not start. Try again.	Не удалось начать обработку. Повторите попытку.	Не вдалося розпочати обробку. Повторіть спробу.	Falha ao iniciar o processamento. Tente novamente.
+Insufficient memory for transcription.	Недостаточно памяти для распознавания.	Недостатньо пам’яті для розпізнавання.	Memória insuficiente para transcrever.
+Processing failed. Try again.	Ошибка обработки. Повторите попытку.	Помилка обробки. Повторіть спробу.	Falha no processamento. Tente novamente.
+Preset selected for this session. Preference could not be saved.	Пресет выбран для этой сессии. Настройку не удалось сохранить.	Пресет вибрано для цього сеансу. Налаштування не збережено.	Predefinição selecionada para a sessão. Falha ao salvar a preferência.
+Preset could not be saved. Check its fields and reopen the definition.	Пресет не сохранён. Проверьте поля и откройте его снова.	Пресет не збережено. Перевірте поля та відкрийте його знову.	Falha ao salvar a predefinição. Confira os campos e reabra a definição.
+Preset saved.	Пресет сохранён.	Пресет збережено.	Predefinição salva.
+Raw uses the source text directly.	Raw использует исходный текст.	Raw використовує початковий текст.	Raw usa o texto original diretamente.
+Import rejected. Expected a valid version 1 custom preset.	Импорт отклонён. Требуется пользовательский пресет версии 1.	Імпорт відхилено. Потрібен власний пресет версії 1.	Importação rejeitada. Use uma predefinição personalizada de versão 1.
+Select a custom preset to export.	Выберите пользовательский пресет для экспорта.	Виберіть власний пресет для експорту.	Selecione uma predefinição personalizada para exportar.
+Custom preset exported.	Пресет экспортирован.	Пресет експортовано.	Predefinição exportada.
+Invalid or stale preset — check fields	Пресет изменился или содержит ошибку — проверьте поля	Пресет змінився або містить помилку — перевірте поля	A predefinição mudou ou contém erros — confira os campos
+Import custom preset	Импорт пользовательского пресета	Імпорт власного пресету	Importar predefinição personalizada
+Export custom preset to a new file	Экспорт пресета в новый файл	Експорт пресету до нового файлу	Exportar predefinição para novo arquivo
+not saved to history	не сохранено в истории	не збережено в історії	não salvo no histórico
+Original saved	оригинал сохранён	оригінал збережено	original salvo
+legacy text saved	старый текст сохранён	старий текст збережено	texto antigo salvo
+result saved	результат сохранён	результат збережено	resultado salvo
+new result not saved	новый результат не сохранён	новий результат не збережено	novo resultado não salvo
+processing status not saved	статус обработки не сохранён	статус обробки не збережено	status do processamento não salvo
+Delivery confirmed by the field	Поле подтвердило доставку	Поле підтвердило доставку	Entrega confirmada pelo campo
+Paste dispatched. Check the field before using Copy	Вставка отправлена. Проверьте поле перед копированием	Вставку надіслано. Перевірте поле перед копіюванням	Colagem enviada. Confira o campo antes de copiar
+Delivery unknown. Check the field before using Copy	Доставка не подтверждена. Проверьте поле перед копированием	Доставку не підтверджено. Перевірте поле перед копіюванням	Entrega incerta. Confira o campo antes de copiar
+Manual copy only	Доступно ручное копирование	Доступне ручне копіювання	Somente cópia manual
+Artifact only	Только артефакт	Лише артефакт	Somente artefato
+Use Copy.	Используйте кнопку копирования.	Скористайтеся кнопкою копіювання.	Use o botão Copiar.
+Editor changes retained.	Правки в редакторе сохранены в черновике.	Правки редактора залишилися в чернетці.	Edições mantidas no rascunho.
+Smart fallback	Возврат к оригиналу	Повернення до оригіналу	Original preservado
+Paste skipped	Вставка пропущена	Вставку пропущено	Colagem ignorada
+Paste cancelled	Вставка отменена	Вставку скасовано	Colagem cancelada
+Paste skipped (document field could not be verified)	Вставка пропущена (поле не подтверждено)	Вставку пропущено (поле не підтверджено)	Colagem ignorada (campo não verificado)
+Paste skipped (recipient changed)	Вставка пропущена (адресат изменился)	Вставку пропущено (адресат змінився)	Colagem ignorada (destinatário alterado)
+Paste skipped (delivery unavailable)	Вставка пропущена (доставка недоступна)	Вставку пропущено (доставка недоступна)	Colagem ignorada (entrega indisponível)
+Paste skipped (final check failed)	Вставка пропущена (поле не прошло проверку)	Вставку пропущено (поле не пройшло перевірку)	Colagem ignorada (verificação final falhou)
+Paste skipped (output repeats source wording)	Вставка пропущена (результат повторяет исходник)	Вставку пропущено (результат повторює джерело)	Colagem ignorada (saída repete a origem)
+Queued operation could not start. Saved versions are available.	Не удалось начать операцию из очереди. Сохранённые версии доступны.	Не вдалося запустити операцію з черги. Збережені версії доступні.	Falha ao iniciar operação da fila. As versões salvas estão disponíveis.
+Reprocessing stopped. The saved version changed or the entry was removed.	Повтор остановлен. Версия изменилась или запись удалена.	Повтор зупинено. Версія змінилася або запис видалено.	Reprocessamento interrompido. A versão mudou ou o registro foi removido.
+System available RAM {} MiB · GPU 0 used {} MiB · app working set {} MiB	Доступно RAM {} МиБ · занято GPU 0 {} МиБ · память приложения {} МиБ	Доступно RAM {} МіБ · зайнято GPU 0 {} МіБ · пам’ять застосунку {} МіБ	RAM disponível {} MiB · GPU 0 em uso {} MiB · memória do aplicativo {} MiB
+server {} · STT {}	сервер {} · STT {}	сервер {} · STT {}	servidor {} · STT {}
+online	доступен	доступний	online
+offline	отключён	вимкнений	offline
+shared	общая	спільна	compartilhado
+dedicated	выделенная	виділена	dedicado
+installed	установлена	встановлена	instalado
+last seen installed · offline	была установлена · сервер отключён	була встановлена · сервер вимкнений	visto instalado · offline
+resident ({}), unavailable	в памяти ({}), недоступно	у пам’яті ({}), недоступно	na memória ({}), indisponível
+Local diagnostics unavailable.	Диагностика недоступна.	Діагностика недоступна.	Diagnóstico indisponível.
+model already resident, busy or ambiguous	модель уже загружена, занята или неоднозначна	модель уже завантажена, зайнята або неоднозначна	modelo já carregado, ocupado ou ambíguo
+dedicated load requires an empty service	для выделенной загрузки нужна свободная служба	для виділеного завантаження потрібна вільна служба	o carregamento dedicado exige serviço livre
+insufficient memory to load model	недостаточно памяти для загрузки модели	недостатньо пам’яті для завантаження моделі	memória insuficiente para carregar o modelo
+model load stopped; check available memory	загрузка остановлена, проверьте память	завантаження зупинено, перевірте пам’ять	carregamento interrompido, confira a memória disponível
+Result	Результат	Результат	Resultado
+Paste dispatched	Вставка отправлена	Вставку надіслано	Colagem enviada
+Confirmed	Подтверждено	Підтверджено	Confirmada
+Skipped	Пропущено	Пропущено	Ignorada
+Empty trash	Очистить корзину	Очистити кошик	Esvaziar lixeira
+Permanently delete all artifacts in the trash?	Удалить навсегда все артефакты из корзины?	Видалити назавжди всі артефакти з кошика?	Excluir definitivamente todos os artefatos da lixeira?
+Choose local folder	Выбрать локальную папку	Вибрати локальну папку	Escolher pasta local
+Use configured model	Модель из конфигурации	Модель із конфігурації	Usar modelo da configuração
+Select a complete local Whisper snapshot.	Выберите локальную папку со всеми файлами модели Whisper.	Виберіть локальну папку з усіма файлами моделі Whisper.	Selecione uma pasta local com todos os arquivos do modelo Whisper.
+Clear editor	Очистить редактор	Очистити редактор	Limpar editor
+Export text to a new file	Экспорт текста в новый файл	Експорт тексту до нового файлу	Exportar texto para um novo arquivo
+Short corpus · passed / attempted	Короткий корпус · пройдено / попыток	Короткий корпус · пройдено / спроб	Corpus curto · aprovadas / tentativas
+Saves as a Raw result	Правка сохранится как результат Raw	Правку буде збережено як результат Raw	A edição será salva como resultado Raw
+Unsaved changes	Несохранённые изменения	Незбережені зміни	Alterações não salvas
+Custom	Пользовательский	Власний	Personalizada
+Translator	Переводчик	Перекладач	Tradutor
+Formatter	Форматирование	Форматування	Formatação
+Task Extractor	Извлечение задач	Виділення завдань	Extrator de tarefas
+Summarizer	Краткое изложение	Стислий виклад	Resumo
+Prompt Engineer	Редактор промптов	Редактор запитів	Editor de prompts

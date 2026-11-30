@@ -29,17 +29,17 @@ M1c — первый стабильный релиз с Raw и Smart. Исход
 - Push-to-talk global hotkey (default: `Ctrl+Win`)
 - Russian + English with automatic language detection
 - GPU transcription (CUDA, `large-v3-turbo` by default)
-- Dark-themed GUI: editable transcription field, Copy/Clear, history cards
-  (click a card to load its text, hover to delete)
+- Three-panel PySide6 workspace with an artifact library, version selector and text editor.
+  Use **Ctrl+K** for commands, one-time preset selection and artifact search.
+- Light, Dark and System themes. English, Russian, Ukrainian and Brazilian Portuguese interface.
+  Settings stores your theme, language, panel visibility, geometry and overlay position.
 - Microphone selector with a refresh button — switch the capture device on the fly;
   the choice persists and overrides `audio.device` from `config.yaml`
-- Optional punctuation/filler-word cleanup via LM Studio: a model dropdown plus a
-  ⟳ button that starts the server and loads a model (via the `lms` CLI), then
-  enables the post-processing checkbox
+- Optional punctuation and filler-word cleanup via LM Studio. The **Models** page can start the local server and load a downloaded model via the existing CLI.
 - "Start with Windows" checkbox (managed via the HKCU Run registry key)
 - Closing the window hides the app to tray; it keeps working. Quit via tray menu
 - Tray icon with state indication (blue = idle, red = recording, orange = processing)
-- History and preferences persist in SQLite. Open Original on a Smart card to recover the transcription when the edited text differs. Older entries are available in pages of 50.
+- History and preferences persist in SQLite. Select Original or a preset result in the editor. Full-text search includes all saved versions. Pages contain up to 50 artifacts.
 - **Artifact Only** is the default. **Auto Paste** addresses the verified document range directly. Only an explicit **Copy** replaces the clipboard.
 
 ## Requirements
@@ -70,6 +70,12 @@ window (it points the registry Run entry at `run_hidden.vbs`).
 
 Wait for Ready, hold `Ctrl+Win`, speak and release. The window shows the result, save status and Copy action. If hidden, it also sends a tray notification. Cancel dictation stops capture or discards an outstanding backend response. Release the hotkey before recording again. The default capture limit is 120 seconds at 16 kHz.
 
+### Workspace
+
+Open **Artifacts** to browse or search for words in a dictation and its current preset results. The star marks a favorite. **Move to trash** hides an entry from the library and search. Open **Trash** to restore it, delete it permanently or empty the trash. The initial trash retention is 30 days. Ordinary history has no age or count limit by default. When you set an age limit, favorites remain in the library and restored entries receive a fresh retention period.
+
+Use **Copy** or **Export text** for the text currently in the editor. Export creates a new local UTF-8 text file. **Settings** controls appearance, delivery, microphone, sounds, notifications and the floating indicator. The indicator follows the chosen screen and corner and shows the incoming microphone level while listening. Close the window to keep dictating from the tray.
+
 ### Delivering a dictation
 
 Choose **Auto Paste · verified fields**, place the caret or select a short span in a test document, then hold the hotkey and speak after the recording signal. The two candidate profiles are packaged Windows Notepad with a native `RichEditD2DPT` document and system WordPad with `RICHEDIT50W`. Each dictation checks the active process, window, field, range and clipboard sequence. Single-line text can be inserted or replace the verified selection. A failed check leaves the result available for Copy. Terminals, browsers, chats, password and elevated windows use manual delivery.
@@ -82,7 +88,7 @@ The default database is `%LOCALAPPDATA%/LocalAIInputWorkspace/artifacts.sqlite3`
 
 Raw works independently of LM Studio. Enable **LM Studio post-processing** to request Smart. The app checks the local service at startup. If a previously selected Smart model is unavailable, the checkbox keeps your choice. You can uncheck it to switch explicitly to Raw.
 
-Click **⟳** to check the local service. With the CLI on the default loopback endpoint the app can start the server and load a downloaded model. Use the dropdown when several models are available. Smart reads the saved Original and saves the completed correction before Auto Paste. On a timeout, unavailable model or invalid response, **Smart fallback** shows the reason and leaves the Original in the editor for manual Copy. If saving a valid correction fails, Copy can recover it from a RAM card until Quit.
+Click **Load model** on the Models page to check the local service. With the CLI on the default loopback endpoint the app can start the server and load a downloaded model. Use the dropdown when several models are available. Smart reads the saved Original and saves the completed correction before Auto Paste. On a timeout, unavailable model or invalid response, **Smart fallback** shows the reason and leaves the Original in the editor for manual Copy. If saving a valid correction fails, Copy can recover it from a RAM card until Quit.
 
 Switching models issues no unload command. If there is insufficient memory, choose a smaller local model or manage the shared service yourself. Inference accepts a loopback endpoint and disables HTTP redirects and environment proxies.
 
@@ -92,7 +98,7 @@ While one dictation is processing, record one more or run a preset on another sa
 
 ### Resource policies
 
-Set `resource_policy` and `lm_service` in `config.yaml`, then restart.
+Choose a resource policy on the Models page, then restart. A saved selection overrides `resource_policy` in `config.yaml`. The file also sets `lm_service`. You can choose a complete local Whisper snapshot for the next launch on the same page.
 
 | Policy | Behaviour |
 |---|---|
@@ -110,7 +116,7 @@ Select Translator and open **Configure** to choose the target language (initiall
 
 Open a history card and select Original or a saved preset result next to **Run preset**. Reprocessing always saves to the card. **Save edit** updates the selected result. Editing Original creates a Raw result and leaves Original available. Choose **Discard edit** to reload a saved version. A failed or cancelled repeat preserves earlier results. A failed specialized dictation leaves the source available for manual recovery and skips Auto Paste.
 
-On the first upgrade from SQLite v1, the app saves a verified v1 backup beside the database (`artifacts.sqlite3.v1-*`) before migrating to v2. For rollback, open a separate M1c profile with a copy of that backup named `artifacts.sqlite3`. Keep the v2 profile for entries and edits made after the upgrade.
+Before upgrading SQLite v1 or v2 to v3, the app saves a verified copy beside the database (`artifacts.sqlite3.v1-*` or `artifacts.sqlite3.v2-*`). To return to M3, run checkpoint `15267af` with a separate profile containing a copy of the v2 backup named `artifacts.sqlite3`. Keep the v3 profile for newer entries and edits. [M4 screenshots and acceptance checks](docs/TESTING.md#приёмка-m4)
 
 ## Configuration
 

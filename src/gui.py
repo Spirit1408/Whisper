@@ -1,103 +1,30 @@
-"""Main window: settings checkboxes, editable text field, history cards."""
-
+"""Artifact editing and application command bindings for the Qt workspace."""
 from __future__ import annotations
 
-import logging
 from datetime import datetime
+from pathlib import Path
+import time
+from PySide6.QtCore import QMimeData, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication, QTextLayout, QTextOption
+from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
+                               QMessageBox, QPushButton, QSizePolicy, QVBoxLayout)
 
-from PySide6.QtCore import QMimeData, QObject, Qt, Signal
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (
-    QApplication,
-    QCheckBox,
-    QComboBox,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QPlainTextEdit,
-    QPushButton,
-    QScrollArea,
-    QStatusBar,
-    QVBoxLayout,
-    QWidget,
-)
-
-import autostart
 from audio_recorder import list_input_devices
+import autostart
+from command_palette import CommandPalette
 from history import HistoryStore, StaleAttempt, StorageError
-from preset_ui import PresetControls, PresetSelection
+from i18n import preset_label, tr
+from preset_ui import PresetSelection
+from local_files import local_file, write_new_file
+from presets import InvalidPreset
 from postprocessor import SMART_ERRORS
 from settings import SettingsStore
+from workspace import WorkspaceFrame, LIBRARY
 
-logger = logging.getLogger(__name__)
 
-DARK_QSS = """
-QWidget {
-    background-color: #1e1e1e;
-    color: #d4d4d4;
-    font-size: 13px;
-}
-QCheckBox { spacing: 8px; }
-QCheckBox::indicator {
-    width: 16px; height: 16px;
-    border: 1px solid #555; border-radius: 3px;
-    background: #2a2a2a;
-}
-QCheckBox::indicator:checked { background: #4a90d9; border-color: #4a90d9; }
-QCheckBox:disabled { color: #666; }
-QPlainTextEdit {
-    background-color: #252526;
-    border: 1px solid #3c3c3c;
-    border-radius: 6px;
-    padding: 8px;
-    selection-background-color: #264f78;
-}
-QPushButton {
-    background-color: #2d2d2d;
-    border: 1px solid #3c3c3c;
-    border-radius: 6px;
-    padding: 6px 18px;
-}
-QPushButton:hover { background-color: #3a3a3a; }
-QPushButton:pressed { background-color: #4a90d9; }
-QPushButton:disabled { color: #666; }
-QScrollArea { border: none; }
-QScrollBar:vertical {
-    background: #1e1e1e; width: 10px; margin: 0;
-}
-QScrollBar::handle:vertical {
-    background: #3c3c3c; border-radius: 5px; min-height: 24px;
-}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QFrame#card {
-    background-color: #252526;
-    border: 1px solid #3c3c3c;
-    border-radius: 6px;
-}
-QFrame#card:hover { border-color: #4a90d9; }
-QLabel#cardTime { color: #777; font-size: 11px; }
-QPushButton#cardDelete {
-    background: transparent; border: none;
-    color: #888; font-size: 14px; padding: 0 6px;
-}
-QPushButton#cardDelete:hover { color: #e05555; }
-QPushButton#recheck {
-    padding: 2px 8px; font-size: 13px;
-}
-QLabel#status { color: #777; font-size: 11px; }
-QComboBox {
-    background-color: #2d2d2d;
-    border: 1px solid #3c3c3c;
-    border-radius: 6px;
-    padding: 5px 10px;
-}
-QComboBox::drop-down { border: none; width: 24px; }
-QComboBox QAbstractItemView {
-    background-color: #2d2d2d;
-    border: 1px solid #3c3c3c;
-    selection-background-color: #264f78;
-}
-"""
+STATUS_LABELS = {"ready":"Ready","fallback":"Fallback","failed":"Error","cancelled":"Cancelled",
+                 "original":"Original","result":"Result","not_requested":"Artifact Only",
+                 "paste_dispatched":"Paste dispatched","confirmed":"Confirmed","skipped":"Skipped"}
 
 
 class GuiBridge(QObject):
@@ -113,6 +40,38 @@ class GuiBridge(QObject):
     presets_used = Signal()
     queue_changed = Signal(bool)
     diagnostics = Signal(str)
+    overlay_state = Signal(str,str)
+    stt_changed = Signal(str)
+
+
+class PreviewLabel(QLabel):
+    """Two full lines at any DPI, eliding the tail after the first wrap."""
+    def __init__(self, text):
+        super().__init__()
+        self.snippet = " ".join(text[:300].split())
+        self.setTextFormat(Qt.PlainText)
+        self.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
+        self.setFixedHeight(self.fontMetrics().lineSpacing()*2+3)
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        width = max(1,self.contentsRect().width())
+        layout = QTextLayout(self.snippet,self.font())
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+        layout.setTextOption(option)
+        layout.beginLayout()
+        first = layout.createLine()
+        if first.isValid():
+            first.setLineWidth(width)
+            # QTextLayout offsets use UTF-16, including for astral characters.
+            encoded = self.snippet.encode("utf-16-le")
+            end = first.textLength()*2
+            first_line = encoded[:end].decode("utf-16-le").rstrip()
+            tail = encoded[end:].decode("utf-16-le").lstrip()
+            self.setText(first_line + ("\n"+self.fontMetrics().elidedText(tail,Qt.ElideRight,width) if tail else ""))
+        layout.endLayout()
 
 
 class HistoryCard(QFrame):
@@ -121,78 +80,48 @@ class HistoryCard(QFrame):
     clicked = Signal(str)   # entry text
     deleted = Signal(str)   # entry id
 
-    @staticmethod
-    def status_text(entry):
-        stamp = datetime.fromtimestamp(entry["ts"]).strftime("%d.%m %H:%M") if entry["ts"] is not None else "Unknown date"
-        if entry.get("ram"):
-            stamp = "Not saved · RAM only"
-        else:
-            if entry["original"] is None:
-                stamp += " · Legacy · Original unknown"
-                if not entry.get("job_id"):
-                    return stamp
-            saved = entry.get("preset_name") or entry.get("preset_id") or "Original"
-            if entry.get("manual"):
-                saved += " (edited)"
-            delivery = {"skipped": "paste skipped", "not_requested": "Artifact Only",
-                        "copied": "copied", "confirmed": "delivery confirmed",
-                        "dispatching": "delivery pending", "paste_dispatched": "paste dispatched",
-                        "unknown": "delivery unknown"}.get(entry["delivery"], "manual delivery")
-            stamp += f" · {entry['processing']} · {saved} · {delivery}"
-            first = entry.get("dictation_delivery")
-            if entry.get("job_id") != entry["id"] and first in ("confirmed", "paste_dispatched", "unknown"):
-                stamp += f" · initial paste: {first}"
-            if entry["error"] == "result_write_failed":
-                stamp += " · new result not saved"
-            elif entry["error"] == "original_read_failed":
-                stamp += " · Original read failed"
-            elif entry["processing"] in ("failed", "fallback"):
-                stamp += " · " + (entry.get("attempted_preset") or "Smart")
-                stamp += " · " + SMART_ERRORS.get(entry["error"], "processing unavailable")
-        return stamp
-
     def __init__(self, entry: dict):
         super().__init__()
         self.setObjectName("card")
         self._entry = entry
         self.setCursor(Qt.PointingHandCursor)
-
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName(" ".join(entry["text"][:100].split()))
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(10,8,10,8)
         layout.setSpacing(4)
-
-        header = QHBoxLayout()
-        self.time_label = QLabel(self.status_text(entry))
-        self.time_label.setTextFormat(Qt.PlainText)
-        self.time_label.setObjectName("cardTime")
-        header.addWidget(self.time_label)
-        header.addStretch()
-        layout.addLayout(header)
-
-        text_label = QLabel(entry["text"])
-        text_label.setTextFormat(Qt.PlainText)
-        text_label.setWordWrap(True)
-        text_label.setTextInteractionFlags(Qt.NoTextInteraction)
-        layout.addWidget(text_label)
-
-        self._delete_btn = QPushButton("\u2715", self)
-        self._delete_btn.setObjectName("cardDelete")
-        self._delete_btn.setVisible(False)
-        self._delete_btn.setCursor(Qt.PointingHandCursor)
-        self._delete_btn.setFixedSize(20, 20)
-        self._delete_btn.clicked.connect(lambda: self.deleted.emit(self._entry["id"]))
+        row = QHBoxLayout()
         if entry.get("ram"):
-            self._delete_btn.setEnabled(False)
-        if entry.get("original") is not None and entry["original"] != entry["text"]:
-            original_btn = QPushButton("Open Original")
-            original_btn.clicked.connect(lambda: self.clicked.emit(entry["original"]))
-            layout.addWidget(original_btn)
-        self._delete_btn.raise_()
-        self._position_delete_button()
+            stamp = tr("Not saved · RAM only")
+        elif entry["ts"] is None:
+            stamp = tr("Unknown date")
+        else:
+            stamp = datetime.fromtimestamp(entry["ts"]).strftime("%d.%m   %H:%M")
+        self.time_label = QLabel(("★  " if entry.get("favorite") else "") + stamp)
+        self.time_label.setObjectName("cardTime")
+        self.time_label.setMinimumHeight(22)
+        row.addWidget(self.time_label,1)
+        self._delete_btn = QPushButton("×")
+        self._delete_btn.setAccessibleName(tr("Move to trash"))
+        self._delete_btn.setToolTip(tr("Move to trash"))
+        self._delete_btn.setFixedSize(24,24)
+        self._delete_btn.setStyleSheet("padding:0;min-height:0;")
+        self._delete_btn.setEnabled(not entry.get("ram") and entry.get("trashed_at") is None)
+        self._delete_btn.clicked.connect(lambda: self.deleted.emit(entry["id"]))
+        self._delete_btn.hide()
+        row.addWidget(self._delete_btn)
+        layout.addLayout(row)
+        layout.addWidget(PreviewLabel(entry["text"]))
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit(self._entry["text"])
+            return
+        super().keyPressEvent(event)
 
     def mark_copied(self):
         self._entry["delivery"] = "copied"
-        self.time_label.setText(self.status_text(self._entry))
+        self.setAccessibleDescription(tr("copied"))
 
     def enterEvent(self, event) -> None:
         self._delete_btn.setVisible(self._delete_btn.isEnabled())
@@ -202,21 +131,17 @@ class HistoryCard(QFrame):
         self._delete_btn.setVisible(False)
         super().leaveEvent(event)
 
-    def resizeEvent(self, event) -> None:
-        self._position_delete_button()
-        super().resizeEvent(event)
-
-    def _position_delete_button(self) -> None:
-        self._delete_btn.move(self.width() - self._delete_btn.width() - 10, 8)
-
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
             self.clicked.emit(self._entry["text"])
         super().mousePressEvent(event)
 
 
-class MainWindow(QWidget):
-    """Dark-themed main window. Closing hides to tray instead of quitting."""
+class MainWindow(WorkspaceFrame):
+    """Closing the workspace keeps dictation and the tray available."""
+
+    overlay_changed = Signal()
+    language_changed = Signal()
 
     lm_toggle_requested = Signal(bool)
     lm_ensure_requested = Signal()       # refresh clicked: bring LM Studio to ready state
@@ -228,7 +153,7 @@ class MainWindow(QWidget):
     draft_started = Signal(str)
     manual_delivery_requested = Signal()
 
-    def __init__(self, settings: SettingsStore, history: HistoryStore, ram_results):
+    def __init__(self, settings: SettingsStore, history: HistoryStore, ram_results, *, policy="balanced", sounds=True, stt_name="large-v3-turbo"):
         super().__init__()
         self.settings = settings
         self.history = history
@@ -237,166 +162,27 @@ class MainWindow(QWidget):
         self._cursor = None
         self._cards: dict[str, HistoryCard] = {}
 
-        self.setWindowTitle("Whisper Dictation")
-        self.resize(560, 800)
-        self.setStyleSheet(DARK_QSS)
+        self._purging = None
+        self._current_entry = None
+        self._trashed = None
+        self.configured_stt = stt_name
+        self.stt_name = Path(settings.get("stt_path") or stt_name).name
+        self.policy = policy
+        self.sounds_default = sounds
         self._build_ui()
         self._plain_view("")
-        self.refresh_history()
-
-    # --- UI construction -------------------------------------------------
-
-    def _build_ui(self) -> None:
-        root = QVBoxLayout(self)
-        root.setContentsMargins(14, 14, 14, 14)
-        root.setSpacing(10)
-
-        # Checkboxes
-        self.autostart_cb = QCheckBox("Start with Windows")
-        self.autostart_cb.setChecked(autostart.is_enabled())
-        self.autostart_cb.toggled.connect(self._on_autostart_toggled)
-        root.addWidget(self.autostart_cb)
-
-        lm_row = QHBoxLayout()
-        self.lm_cb = QCheckBox("LM Studio post-processing")
-        self._lm_ready = False
-        self.lm_cb.setEnabled(False)  # enabled after a successful health check
-        self.lm_cb.toggled.connect(self._on_lm_toggled)
-        lm_row.addWidget(self.lm_cb)
-
-        self.lm_recheck_btn = QPushButton("\u27f3")
-        self.lm_recheck_btn.setObjectName("recheck")
-        self.lm_recheck_btn.setFixedWidth(30)
-        self.lm_recheck_btn.setToolTip("Start LM Studio server and load a model")
-        self.lm_recheck_btn.clicked.connect(self._on_ensure_clicked)
-        lm_row.addWidget(self.lm_recheck_btn)
-
-        self.lm_status_label = QLabel("checking\u2026")
-        self.lm_status_label.setObjectName("status")
-        lm_row.addWidget(self.lm_status_label)
-        lm_row.addStretch()
-        self.diagnostic_btn = QPushButton("Diagnostics")
-        self.diagnostic_btn.setCheckable(True)
-        lm_row.addWidget(self.diagnostic_btn)
-        root.addLayout(lm_row)
-        self.diagnostic_label = QLabel()
-        self.diagnostic_label.setTextFormat(Qt.PlainText)
-        self.diagnostic_label.setWordWrap(True)
-        self.diagnostic_label.hide()
-        root.addWidget(self.diagnostic_label)
-
-        # LM Studio model selector (enabled once the server is ready)
-        self.lm_model_combo = QComboBox()
-        self.lm_model_combo.setToolTip("LM Studio model used for post-processing")
-        self.lm_model_combo.setEnabled(False)
-        self._lm_has_models = False
-        self.lm_model_combo.addItem("No model loaded", None)
-        self.lm_model_combo.currentIndexChanged.connect(self._on_lm_model_selected)
-        root.addWidget(self.lm_model_combo)
-        self.presets = PresetControls(self.history, self.settings, self.selection)
-        self.presets.changed.connect(lambda: self._show_lm_choice(self._lm_ready))
-        self.presets.notice.connect(self.show_notice)
-        root.addWidget(self.presets)
-
-        # Microphone selector
-        mic_row = QHBoxLayout()
-        self.mic_combo = QComboBox()
-        self.mic_combo.setToolTip("Audio capture device")
-        mic_row.addWidget(self.mic_combo, stretch=1)
-
-        mic_refresh_btn = QPushButton("\u27f3")
-        mic_refresh_btn.setObjectName("recheck")
-        mic_refresh_btn.setFixedWidth(30)
-        mic_refresh_btn.setToolTip("Refresh device list")
-        mic_refresh_btn.clicked.connect(self._populate_devices)
-        mic_row.addWidget(mic_refresh_btn)
-        root.addLayout(mic_row)
-
-        self._populate_devices()
-        self.mic_combo.currentIndexChanged.connect(self._on_device_selected)
-
-        # Editable text field
-        self.text_edit = QPlainTextEdit()
-        self.text_edit.setPlaceholderText("Transcribed text appears here for manual editing\u2026")
-        self.text_edit.setMinimumHeight(120)
-        root.addWidget(self.text_edit)
-        self.text_edit.textChanged.connect(self._text_changed)
-        versions_row = QHBoxLayout()
-        self.version_combo = QComboBox()
-        self.version_combo.setPlaceholderText("Select a history entry")
-        self.version_combo.currentIndexChanged.connect(self._change_version)
-        versions_row.addWidget(self.version_combo, 1)
-        for title, action in (("Save edit", self._save_edit), ("Discard edit", self._discard_edit),
-                              ("Run preset", self._repeat)):
-            button = QPushButton(title)
-            button.clicked.connect(action)
-            versions_row.addWidget(button)
-        root.addLayout(versions_row)
-        delivery_row = QHBoxLayout()
-        delivery_row.addWidget(QLabel("Delivery"))
-        self.delivery_combo = QComboBox()
-        self.delivery_combo.addItem("Artifact Only", "artifact")
-        self.delivery_combo.addItem("Auto Paste · verified fields", "auto")
-        self.delivery_combo.setCurrentIndex(1 if self.settings.get("delivery_mode") == "auto" else 0)
-        self.delivery_combo.currentIndexChanged.connect(self._set_delivery)
-        delivery_row.addWidget(self.delivery_combo)
-        root.addLayout(delivery_row)
-        self.result_label = QLabel("Copy is available after dictation.")
-        self.result_label.setTextFormat(Qt.PlainText)
-        self.result_label.setWordWrap(True)
-        root.addWidget(self.result_label)
-
-        warnings = []
-        for source, report in self.history.reports.items():
-            if report.status not in ("imported", "already_imported", "absent") or report.rejected:
-                warnings.append(f"{source}: {report.status}, skipped {report.rejected}")
-        if warnings:
-            migration_label = QLabel("Storage: " + " · ".join(warnings))
-            migration_label.setWordWrap(True)
-            root.addWidget(migration_label)
-
-        # Copy / Clear buttons
-        btn_row = QHBoxLayout()
-        copy_btn = QPushButton("Copy")
-        copy_btn.clicked.connect(self._on_copy)
-        clear_btn = QPushButton("Clear")
-        clear_btn.clicked.connect(self.text_edit.clear)
-        btn_row.addWidget(copy_btn)
-        btn_row.addWidget(clear_btn)
-        cancel_btn = QPushButton("Cancel dictation")
-        cancel_btn.clicked.connect(self.cancel_requested)
-        btn_row.addWidget(cancel_btn)
-        self.cancel_queue_btn = QPushButton("Cancel queued")
-        self.cancel_queue_btn.setEnabled(False)
-        btn_row.addWidget(self.cancel_queue_btn)
-        btn_row.addStretch()
-        root.addLayout(btn_row)
-
-        # History cards in a scroll area
-        history_label = QLabel("History")
-        history_label.setObjectName("status")
-        root.addWidget(history_label)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        container = QWidget()
-        self.cards_layout = QVBoxLayout(container)
-        self.cards_layout.setContentsMargins(0, 0, 4, 0)
-        self.cards_layout.setSpacing(8)
-        self.cards_layout.addStretch()
-        scroll.setWidget(container)
-        root.addWidget(scroll, stretch=1)
-
-        self.more_btn = QPushButton("Older entries")
-        self.more_btn.clicked.connect(self._load_page)
-        root.addWidget(self.more_btn)
-
-        # Status bar
-        self.status_bar = QStatusBar()
-        self.status_bar.setObjectName("status")
-        self.status_bar.setFixedHeight(20)
-        self.set_status("idle")
-        root.addWidget(self.status_bar)
+        self.navigate(settings.get("section","Artifacts"))
+        view = settings.get("last_view")
+        if view and self.section != "Trash":
+            try:
+                if self.section != "Favorites" or self.history.entry(view[0])["favorite"]:
+                    self._open_entry(*view)
+            except StorageError:
+                pass
+        issues = [f"{source}: {report.status} ({report.rejected})" for source, report in history.reports.items()
+                  if report.status not in ("imported","already_imported","absent") or report.rejected]
+        if issues:
+            self.show_notice(tr("Storage") + " · " + " · ".join(issues))
 
     # --- microphone selector ----------------------------------------------
 
@@ -405,7 +191,7 @@ class MainWindow(QWidget):
         saved = self.settings.get("audio_device")
         self.mic_combo.blockSignals(True)
         self.mic_combo.clear()
-        self.mic_combo.addItem("System default microphone", None)
+        self.mic_combo.addItem(tr("System default microphone"), None)
         for _idx, name in list_input_devices():
             self.mic_combo.addItem(name, name)
         if saved:
@@ -421,29 +207,79 @@ class MainWindow(QWidget):
 
     # --- history ----------------------------------------------------------
 
+    def _search_changed(self):
+        self._cancel_page()
+        self.more_btn.hide()
+        self.search_timer.start()
+
+    def _cancel_page(self):
+        self.poll_page.stop()
+        if self._pending_page is not None:
+            self._pending_page.cancel()
+            self._pending_page = None
+
     def refresh_history(self):
+        self._cancel_page()
+        if self.section not in LIBRARY:
+            return
         for key in list(self._cards):
             self._remove_card_widget(key)
         self._cursor = None
-        for item in reversed(self.ram_results()):
-            self._insert_card(dict(id="ram-" + item.id, text=item.text, original=None, ts=None, ram=True))
+        if self.section == "Artifacts" and not self.search.text().strip():
+            for item in reversed(self.ram_results()):
+                self._insert_card(dict(id="ram-" + item.id, text=item.text, original=None, ts=None, ram=True))
         self._load_page()
 
     def _load_page(self):
+        if self._pending_page is not None:
+            return
         try:
-            entries = self.history.page(self._cursor, limit=51)
+            query = self.search.text().strip() if self.section != "Trash" else ""
+            if query:
+                self._pending_page = self.history.page(self._cursor, limit=51, section=self.section,
+                                                       query=query, asynchronous=True)
+                self.empty_label.setText(tr("Searching…"))
+                self.empty_label.show()
+                self.more_btn.hide()
+                self.poll_page.start()
+            else:
+                self._append_page(self.history.page(self._cursor, limit=51, section=self.section))
         except StorageError:
             self.show_notice("History unavailable. Use Copy for text in the editor.")
-            entries = []
+            self._append_page([])
+
+    def _finish_page(self):
+        if not self._pending_page or not self._pending_page.done():
+            return
+        future = self._pending_page
+        self._pending_page = None
+        self.poll_page.stop()
+        try:
+            self._append_page(future.result())
+        except StorageError:
+            self.show_notice("History unavailable. Use Copy for text in the editor.")
+            self._append_page([])
+
+    def _append_page(self, entries):
         for entry in entries[:50]:
             self._insert_card(entry)
             self._cursor = entry["cursor"]
         self.more_btn.setVisible(len(entries) > 50)
+        self.empty_trash_btn.setEnabled(bool(self._cards) and self._purging is None)
+        empty = {"Favorites":"No favorites yet","Trash":"Trash is empty"}.get(self.section,"No artifacts yet")
+        self.empty_label.setText(tr("No matches" if self.search.text().strip() else empty))
+        self.empty_label.setVisible(not self._cards)
+        self._mark_selected()
+
+    def _mark_selected(self):
+        for key, card in self._cards.items():
+            chosen = key == (self._trashed or self._artifact)
+            if card.property("selected") != chosen:
+                card.setProperty("selected",chosen)
+                card.style().unpolish(card)
+                card.style().polish(card)
 
     def _insert_card(self, entry):
-        preset = self.selection.definitions.get(entry.get("preset_id"))
-        if preset:
-            entry["preset_name"] = preset.name
         card = HistoryCard(entry)
         card.clicked.connect(lambda text: self._select_text(entry, text))
         card.deleted.connect(self._on_card_deleted)
@@ -453,6 +289,12 @@ class MainWindow(QWidget):
     def _select_text(self, entry, text):
         if self._dirty:
             self.show_notice("Save or discard the editor changes first.")
+            return
+        if self.section == "Trash":
+            self._plain_view(text)
+            self._trashed = entry["id"]
+            self._current_entry = entry
+            self._sync_editor()
             return
         if entry.get("ram"):
             self._plain_view(text)
@@ -464,6 +306,7 @@ class MainWindow(QWidget):
             self.show_notice("Entry unavailable.")
 
     def _plain_view(self, text):
+        self._current_entry = self._trashed = None
         self._artifact = self._selected = None
         self._versions = {}
         self._view_key = self._original_job = None
@@ -478,11 +321,14 @@ class MainWindow(QWidget):
         self.text_edit.blockSignals(True)
         self.text_edit.setPlainText(text)
         self.text_edit.blockSignals(False)
+        self._sync_editor()
 
     def _open_entry(self, artifact, source=None):
         entry = self.history.entry(artifact)
         versions = self.history.versions(artifact)
         root = "original" if entry["original"] is not None else "legacy"
+        self._current_entry = entry
+        self._trashed = None
         self._artifact = artifact
         self._versions = versions
         self._original_job = artifact if entry["job_id"] == artifact and entry["storage"] == "original" else None
@@ -490,11 +336,11 @@ class MainWindow(QWidget):
         combo = self.version_combo
         combo.blockSignals(True)
         combo.clear()
-        combo.addItem("Original" if root == "original" else "Legacy text · Original unknown", root)
+        combo.addItem(tr("Original" if root == "original" else "Legacy text · Original unknown"), root)
         for key, row in versions.items():
             preset = self.selection.definitions.get(key)
-            name = preset.name if preset else key
-            combo.addItem(f"{name} · r{row['revision']}" + (" · edited" if row["manual"] else ""), key)
+            name = preset_label(preset,include_language=False) if preset else key
+            combo.addItem(f"{name} · r{row['revision']}" + (" · " + tr("edited") if row["manual"] else ""), key)
         combo.setCurrentIndex(max(0, combo.findData(source or entry["preset_id"] or root)))
         combo.blockSignals(False)
         combo.setEnabled(True)
@@ -524,6 +370,7 @@ class MainWindow(QWidget):
         self._dirty = self.text_edit.toPlainText() != self._base_text
         if self._dirty and not was_dirty and self._artifact:
             self.draft_started.emit(self._artifact)
+        self._sync_editor()
 
     def _discard_edit(self):
         if self._artifact:
@@ -560,8 +407,11 @@ class MainWindow(QWidget):
 
     def add_transcription(self, outcome):
         self.refresh_history()
+        if self.section == "Trash":
+            self.show_notice(outcome.describe(tr))
+            return
         if self._dirty or outcome.keep_editor or (outcome.artifact and self._artifact != outcome.artifact):
-            self.show_notice(outcome.message + (" Editor changes retained." if self._dirty else ""))
+            self.show_notice(outcome.describe(tr) + (" "+tr("Editor changes retained.") if self._dirty else ""))
             return
         try:
             if outcome.error:
@@ -573,11 +423,12 @@ class MainWindow(QWidget):
             return
         except StorageError:
             self._plain_view(outcome.text)
-        self.show_notice(outcome.message)
+        self.show_notice(outcome.describe(tr))
 
     def _remove_card_widget(self, entry_id: str) -> None:
         card = self._cards.pop(entry_id, None)
         if card is not None:
+            card.hide()
             self.cards_layout.removeWidget(card)
             card.deleteLater()
 
@@ -589,6 +440,7 @@ class MainWindow(QWidget):
         try:
             self.history.remove(entry_id)
             self._remove_card_widget(entry_id)
+            self.refresh_history()
             if selected:
                 self._plain_view("")
                 self.show_notice("Entry removed.")
@@ -632,14 +484,45 @@ class MainWindow(QWidget):
         self.lm_recheck_btn.setEnabled(False)
         self.lm_model_combo.setEnabled(False)
         self._show_lm_choice(False)
-        self.lm_status_label.setText(text)
+        self.lm_status_label.setProperty("source",text)
+        self.lm_status_label.setText(tr(text))
+
+    def library_changed(self):
+        self.refresh_history()
+        if self._artifact and not self._dirty:
+            try:
+                self._open_entry(self._artifact,self._view_key)
+            except StaleAttempt:
+                self._plain_view("")
+            except StorageError:
+                self.show_notice("Entry unavailable.")
+        elif self._trashed and self._trashed not in self._cards:
+            self._plain_view("")
+
+    def retranslate_editor(self):
+        if self.version_combo.count():
+            root = self.version_combo.itemData(0)
+            self.version_combo.setItemText(0,tr("Original" if root == "original" else "Legacy text · Original unknown"))
+            for i in range(1,self.version_combo.count()):
+                key = self.version_combo.itemData(i)
+                row = self._versions[key]
+                preset = self.selection.definitions.get(key)
+                name = preset_label(preset,include_language=False) if preset else key
+                self.version_combo.setItemText(i,f"{name} · r{row['revision']}" + (" · "+tr("edited") if row["manual"] else ""))
+        if self.lm_model_combo.count() and self.lm_model_combo.itemData(0) is None:
+            self.lm_model_combo.setItemText(0,tr("Select a downloaded model" if self._lm_has_models else "No models found"))
+
+    def set_stt_state(self, state):
+        self.stt_label.setProperty("source",state)
+        self.stt_label.setText(tr(state))
 
     def set_lm_progress(self, text: str) -> None:
         """Show transient progress text emitted by the worker thread."""
-        self.lm_status_label.setText(text)
+        self.lm_status_label.setProperty("source",text)
+        self.lm_status_label.setText(tr(text))
 
     def show_diagnostics(self, text):
-        self.diagnostic_label.setText(text)
+        self.diagnostic_label.setText(tr(text))
 
     def set_lm_models(self, available: list, loaded_key) -> None:
         """Populate the model dropdown without triggering a load."""
@@ -648,14 +531,14 @@ class MainWindow(QWidget):
         self.lm_model_combo.clear()
         if available:
             if loaded_key is None:
-                self.lm_model_combo.addItem("Select a downloaded model", None)
+                self.lm_model_combo.addItem(tr("Select a downloaded model"), None)
             for key, name in available:
                 self.lm_model_combo.addItem(name, key)
             pos = self.lm_model_combo.findData(loaded_key) if loaded_key else -1
             if pos >= 0:
                 self.lm_model_combo.setCurrentIndex(pos)
         else:
-            self.lm_model_combo.addItem("No models found", None)
+            self.lm_model_combo.addItem(tr("No models found"), None)
         self.lm_model_combo.blockSignals(False)
 
     def remember_lm_model(self, key: str) -> None:
@@ -673,7 +556,7 @@ class MainWindow(QWidget):
                 self.lm_model_combo.setCurrentIndex(pos)
             self.lm_model_combo.blockSignals(False)
         if model_loaded:
-            self.lm_status_label.setText("ready")
+            self.set_lm_progress("ready")
         self._show_lm_choice(model_loaded)
 
     def _show_lm_choice(self, ready):
@@ -700,6 +583,9 @@ class MainWindow(QWidget):
                 if self._selected and self._selected[1] == text:
                     selected = self._selected[0]
                     if self.history.copied(selected):
+                        if self._current_entry and self._current_entry.get("job_id") == selected:
+                            self._current_entry["delivery"] = "copied"
+                            self._sync_editor()
                         card = self._cards.get(self._artifact)
                         if card and card._entry.get("job_id") == selected:
                             card.mark_copied()
@@ -710,9 +596,16 @@ class MainWindow(QWidget):
                 self.show_notice("Copy failed. The result is available in the editor.")
 
     def show_notice(self, message: str) -> None:
-        self.result_label.setText(message)
-        if not self.isVisible() or self.isMinimized():
-            self.notification.emit(message)
+        self.result_label.setProperty("source",message)
+        translated = tr(message)
+        self.result_label.setText(translated)
+        self.result_label.show()
+        error = any(word in message.lower() for word in ("failed","not saved","unavailable","could not","rejected"))
+        self.result_label.setProperty("severity","error" if error else "info")
+        self.result_label.style().unpolish(self.result_label)
+        self.result_label.style().polish(self.result_label)
+        if self.settings.get("notifications",True) and (not self.isVisible() or self.isMinimized()):
+            self.notification.emit(translated)
 
     # --- window behavior ----------------------------------------------------
 
@@ -721,25 +614,162 @@ class MainWindow(QWidget):
         if QApplication.instance().property("really_quit"):
             event.accept()
             return
+        self.save_layout()
         event.ignore()
         self.hide()
 
     def set_status(self, status: str) -> None:
-        """Update status bar text and color."""
-        colors = {
-            "idle": "#777",
-            "listening": "#4a90d9",
-            "processing": "#d9a34a",
-        }
-        labels = {
-            "idle": "Idle",
-            "listening": "Listening...",
-            "processing": "Processing...",
-        }
-        color = colors.get(status, "#777")
-        text = labels.get(status, status)
-        self.status_bar.setStyleSheet(f'QStatusBar {{ color: {color}; }}')
-        self.status_bar.showMessage(text)
+        self.status_key = status
+        names = {"idle":"Idle","listening":"Listening","processing":"Processing",
+                 "Processing · one queued":"Queued"}
+        self.status_bar.showMessage(tr(names.get(status,status)))
+
+    def _sync_editor(self):
+        trashed = self.section == "Trash"
+        self.text_edit.setReadOnly(trashed)
+        self.trash_actions.setVisible(trashed)
+        self.draft_label.setVisible(self._dirty and not trashed)
+        hint = "Saves as a Raw result" if self._view_key in ("original","legacy") else "Unsaved changes"
+        self.draft_label.setText(tr(hint))
+        self.trash_actions.setEnabled(bool(self._trashed))
+        self.version_combo.setVisible(not trashed)
+        self.star_btn.setVisible(not trashed)
+        self.trash_btn.setVisible(not trashed)
+        self.star_btn.setEnabled(bool(self._artifact))
+        self.trash_btn.setEnabled(bool(self._artifact))
+        entry = self._current_entry or {}
+        star = bool(entry.get("favorite"))
+        self.star_btn.setText("★" if star else "☆")
+        title = tr("Remove from favorites" if star else "Add to favorites")
+        self.star_btn.setAccessibleName(title)
+        self.star_btn.setToolTip(title)
+        for key, b in self.editor_actions.items():
+            edit = key in ("Save edit","Discard edit")
+            permitted = bool(self._artifact and self._dirty) if edit else (
+                bool(self._artifact and not self._dirty) if key == "Run preset" else bool(self.text_edit.toPlainText()))
+            b.setEnabled(permitted and not trashed)
+            b.setVisible(not trashed)
+        if entry:
+            row = self._versions.get(self._view_key) or {}
+            model = row.get("model") if row else entry.get("stt_model")
+            ms = row.get("processing_ms") if row else entry.get("stt_ms")
+            elapsed = tr("Unavailable") if ms is None else f"{ms/1000:.2f} s"
+            status = "   ·   ".join(tr(key)+"  "+tr(STATUS_LABELS.get(value,value) or "Unavailable") for key,value in (
+                ("Processing",entry.get("processing")),("Storage",entry.get("storage") or "legacy"),
+                ("Delivery",entry.get("delivery"))))
+            first = entry.get("dictation_delivery")
+            if entry.get("job_id") != entry["id"] and first in ("confirmed","unknown","paste_dispatched"):
+                status += "   ·   " + tr("Initial delivery") + "  " + tr(first)
+            if entry.get("error"):
+                status += "   ·   " + tr(SMART_ERRORS.get(entry["error"],entry["error"]))
+            self.metadata.setText(status+"\n"+tr("Model")+"  "+(model or tr("Unavailable"))+
+                                  "   ·   "+tr("Time")+"  "+elapsed)
+        else:
+            self.metadata.clear()
+        for key, action in self.commands.items():
+            if key in self.editor_actions:
+                action.setEnabled(self.editor_actions[key].isEnabled())
+            elif key == "Clear editor":
+                action.setEnabled(self.editor_actions["Copy"].isEnabled())
+        if not self._dirty:
+            self._mark_selected()
+
+    def open_palette(self):
+        dialog = CommandPalette(self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _choose_stt(self):
+        folder = QFileDialog.getExistingDirectory(self,tr("Choose local folder"))
+        if not folder:
+            return
+        try:
+            path = local_file(folder)
+            if not all((path/name).is_file() for name in ("model.bin","config.json","tokenizer.json")):
+                raise ValueError("incomplete")
+            self._preference("stt_path",str(path))
+            self.stt_choice.setText(path.name)
+        except (OSError, ValueError):
+            self.show_notice("Select a complete local Whisper snapshot.")
+
+    def _reset_stt(self):
+        self._preference("stt_path",None)
+        self.stt_choice.setText(Path(self.configured_stt).name)
+
+    def _export(self):
+        text = self.text_edit.toPlainText()
+        if not text or self.section == "Trash":
+            return
+        path,_ = QFileDialog.getSaveFileName(self,tr("Export text to a new file"),"artifact.txt","Text (*.txt)")
+        if path:
+            try:
+                write_new_file(local_file(path),text.encode("utf-8"))
+                self.show_notice("Exported.")
+            except (OSError, UnicodeError, InvalidPreset):
+                self.show_notice("Export failed. Choose a new writable file.")
+
+    def _favorite(self):
+        if self._artifact:
+            value = not bool(self._current_entry["favorite"])
+            try:
+                self.history.favorite(self._artifact,value)
+                self._current_entry["favorite"] = value
+                self.refresh_history()
+                self._sync_editor()
+            except StorageError:
+                self.show_notice("History change could not be saved.")
+
+    def _trash_current(self):
+        if self._artifact:
+            self._on_card_deleted(self._artifact)
+
+    def _restore(self):
+        if self._trashed:
+            try:
+                self.history.restore(self._trashed)
+                self._plain_view("")
+                self.refresh_history()
+            except StorageError:
+                self.show_notice("History change could not be saved.")
+
+    def _empty_trash(self):
+        if self.section == "Trash" and QMessageBox.question(self,tr("Empty trash"),
+                tr("Permanently delete all artifacts in the trash?"),
+                QMessageBox.Yes | QMessageBox.No,QMessageBox.No) == QMessageBox.Yes:
+            try:
+                self._trash_cutoff = time.time()
+                self._purging = self.history.empty_trash_batch(self._trash_cutoff)
+                self.empty_trash_btn.setEnabled(False)
+                QTimer.singleShot(20,self,self._finish_empty_trash)
+            except StorageError:
+                self.show_notice("History change could not be saved.")
+
+    def _finish_empty_trash(self):
+        if self._purging.done():
+            try:
+                count = self._purging.result()
+                self._purging = None
+                if count < 100:
+                    self.library_changed()
+                    return
+                self._purging = self.history.empty_trash_batch(self._trash_cutoff)
+            except StorageError:
+                self._purging = None
+                self.show_notice("History change could not be saved.")
+                self.refresh_history()
+                return
+        QTimer.singleShot(20,self,self._finish_empty_trash)
+
+    def _purge(self):
+        if self._trashed and QMessageBox.question(self,tr("Delete permanently"),
+                tr("Permanently delete this artifact and its results?"),
+                QMessageBox.Yes | QMessageBox.No,QMessageBox.No) == QMessageBox.Yes:
+            try:
+                self.history.delete_from_trash(self._trashed)
+                self._plain_view("")
+                self.refresh_history()
+            except StorageError:
+                self.show_notice("History change could not be saved.")
 
     def show_and_raise(self) -> None:
         self.show()

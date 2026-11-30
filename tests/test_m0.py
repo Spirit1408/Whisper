@@ -61,6 +61,12 @@ class IsolatedApp(unittest.TestCase):
         cls.scratch.cleanup()
 
     def setUp(self):
+        import gc
+        from PySide6.QtCore import QCoreApplication, QEvent
+        # processEvents() alone does not drain DeferredDelete like the real app.exec().
+        # Dispose Qt wrappers on their GUI thread between synthetic profiles.
+        self.addCleanup(gc.collect)
+        self.addCleanup(QCoreApplication.sendPostedEvents, None, QEvent.DeferredDelete)
         import numpy as np
         for filename in ("history.json", "state.json"):
             (self.root / filename).unlink(missing_ok=True)

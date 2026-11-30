@@ -73,6 +73,7 @@ class AudioRecorder:
         self.max_frames = min(sample_rate * max_seconds, 16 * 1024 * 1024 // 4)
         self._buffer = None
         self._frames = 0
+        self.level = 0.0
         self.limit_reached = False
         self._stream: sd.InputStream | None = None
         self._lock = threading.Lock()
@@ -93,6 +94,9 @@ class AudioRecorder:
                 self.limit_reached = True
                 raise sd.CallbackStop
             self._buffer[self._frames:self._frames + count] = indata[:, 0]
+            if count:
+                channel = indata[:, 0]
+                self.level = min(1.0, max(abs(float(channel.min())), abs(float(channel.max()))))
             self._frames += count
 
     def start(self) -> None:
@@ -102,6 +106,7 @@ class AudioRecorder:
         with self._lock:
             self._buffer = np.empty(self.max_frames, dtype=np.float32)
             self._frames = 0
+            self.level = 0.0
             self.limit_reached = False
             self._recording = True
         try:

@@ -19,6 +19,9 @@ from delivery import WindowsDelivery
 from gui import GuiBridge, MainWindow
 from history import HistoryStore, StorageError
 from hotkey import PushToTalkHotkey
+from overlay import Indicator
+from local_files import local_file
+from i18n import tr
 from lmstudio import LMStudioManager
 from postprocessor import PostProcessor
 from settings import SettingsStore
@@ -67,6 +70,14 @@ class DictationApp:
 
         self.history = HistoryStore(database) if legacy_dir is None else HistoryStore(database, legacy_dir)
         self.settings = SettingsStore(self.history)
+        configured_stt = self.config.model.name
+        saved_stt = self.settings.get("stt_path")
+        if saved_stt:
+            try:
+                self.config.model.name = str(local_file(saved_stt))
+            except (ValueError, OSError):
+                logger.warning("invalid_stt_preference")
+        self.config.resource_policy = self.settings.get("resource_policy", self.config.resource_policy)
 
         # A saved system-default choice (None) also overrides the configured device.
         device = self.settings.get("audio_device", self.config.audio.device)
@@ -92,8 +103,15 @@ class DictationApp:
         # Thread-safe bridge: worker threads emit, GUI thread reacts
         self.bridge = GuiBridge()
         self.jobs = Coordinator(self.history, self.bridge.transcribed.emit,
-                                WindowsDelivery(self.config.excluded_processes), self.bridge.notice.emit)
-        self.window = MainWindow(self.settings, self.history, self.jobs.ram_results)
+                                WindowsDelivery(self.config.excluded_processes), self.bridge.notice.emit,
+                                self.bridge.overlay_state.emit)
+        self.window = MainWindow(self.settings, self.history, self.jobs.ram_results,
+                                 policy=self.config.resource_policy, sounds=self.config.sounds, stt_name=configured_stt)
+        self.overlay = Indicator(self.settings, lambda: self.recorder.level)
+        self.window.destroyed.connect(self.overlay.deleteLater)
+        self.window.overlay_changed.connect(self.overlay.refresh)
+        self.bridge.overlay_state.connect(self.overlay.event_state)
+        self.bridge.stt_changed.connect(self.window.set_stt_state)
         self.tray = TrayIcon(on_show=self.window.show_and_raise, on_quit=self._on_quit)
 
         self.bridge.status_changed.connect(self.tray.set_state)
@@ -111,12 +129,17 @@ class DictationApp:
         self.window.device_changed.connect(self._on_device_changed)
         self.window.cancel_requested.connect(self._on_cancel)
         self.window.cancel_queue_btn.clicked.connect(self._on_cancel_queued)
-        self.bridge.queue_changed.connect(self.window.cancel_queue_btn.setEnabled)
+        self.bridge.queue_changed.connect(self.window.set_waiting)
+        self.window.language_changed.connect(self.tray.retranslate)
+        self._maintenance = None
+        self._retention_timer = QTimer(self.window, interval=60000)
+        self._retention_timer.timeout.connect(self._maintain_history)
         self._diagnostic_timer = QTimer(self.window)
         self._diagnostic_timer.setInterval(5000)
         self._diagnostic_timer.timeout.connect(self._diagnose)
         self._diagnostic_running = threading.Lock()
         self.window.diagnostic_btn.toggled.connect(self._toggle_diagnostics)
+        self.window.language_changed.connect(self._refresh_diagnostic_language)
         self.bridge.diagnostics.connect(self.window.show_diagnostics)
         self.window.repeat_requested.connect(self._on_repeat)
         self.window.draft_started.connect(self._on_draft)
@@ -140,6 +163,10 @@ class DictationApp:
     def run(self) -> int:
         self.tray.show()
         self.window.show()
+        self._maintain_history()
+        self._retention_timer.start()
+        if self.window.section == "Diagnostics":
+            self._toggle_diagnostics(True)
         self.window._set_lm_busy("checking...")
         self._preload_lm = (self.config.resource_policy == "performance" and self.lm.dedicated
                             and self.postprocessor.enabled)
@@ -153,9 +180,30 @@ class DictationApp:
             self._shutdown()
             self.qt_app.aboutToQuit.disconnect(self._shutdown)
 
+    def _maintain_history(self):
+        if self._closing.is_set() or (self._maintenance and not self._maintenance.done()):
+            return
+        self._maintenance = self.history.retention(self.settings.get("history_days",0),
+                                                   self.settings.get("trash_days",30))
+        QTimer.singleShot(30,self.window,self._retention_finished)
+
+    def _retention_finished(self):
+        if self._closing.is_set():
+            return
+        if not self._maintenance.done():
+            QTimer.singleShot(50,self.window,self._retention_finished)
+            return
+        try:
+            changed = self._maintenance.result()
+            if changed:
+                self.window.library_changed()
+        except StorageError:
+            self.window.show_notice("History change could not be saved.")
+
     def _load_model(self) -> None:
         def stt_progress(state):
             self._stt_state = state
+            self.bridge.stt_changed.emit(state)
 
         try:
             from transcriber import Transcriber
@@ -174,7 +222,7 @@ class DictationApp:
                     return
                 self.hotkey.start()
             self._stt_state = "ready"
-            self.bridge.notice.emit(f"Ready. Hold {self.config.hotkey} to dictate.")
+            self.bridge.notice.emit(tr("Ready. Hold {} to dictate.").format(self.config.hotkey))
         except FileNotFoundError:
             self._stt_state = "local files unavailable"
             logger.warning("local_stt_resource_missing")
@@ -182,8 +230,9 @@ class DictationApp:
         except Exception as exc:
             self._stt_state = "insufficient memory" if memory_error(exc) else "unavailable"
             logger.error("stt_or_hotkey_start_failed")
-            self.bridge.notice.emit(f"Dictation {self._stt_state}. Check local Whisper weights, GPU and hotkey.")
+            self.bridge.notice.emit(tr("Dictation {}. Check local Whisper weights, GPU and hotkey.").format(tr(self._stt_state)))
         finally:
+            self.bridge.stt_changed.emit(self._stt_state)
             if self._preload_lm and not self._closing.is_set():
                 state = self.window.selection
                 with state.lock:
@@ -193,10 +242,14 @@ class DictationApp:
                 else:
                     self._probe_lm()
 
+    def _refresh_diagnostic_language(self):
+        if self.window.section == "Diagnostics":
+            self._diagnose()
+
     def _toggle_diagnostics(self, enabled):
         self.window.diagnostic_label.setVisible(enabled)
         if enabled:
-            self.window.diagnostic_label.setText("Reading local counters…")
+            self.window.diagnostic_label.setText(tr("Reading local counters…"))
             self._diagnostic_timer.start()
             self._diagnose()
         else:
@@ -225,18 +278,18 @@ class DictationApp:
                     count = sum(r.get("modelKey") == key for r in rows)
                     state = "unavailable"
                     if key in ready:
-                        state = f"ready · {ready[key]}"
+                        state = tr("ready") + f" · {ready[key]}"
                     elif count:
-                        state = f"resident ({count}), unavailable"
+                        state = tr("resident ({}), unavailable").format(count)
                     elif key in files:
                         state = "installed" if up else "last seen installed · offline"
-                    states.append(f"{key} · {state}")
-                ram = f"{memory.ram_free} / {memory.ram_total}" if memory.ram_free is not None else "unavailable"
-                gpu = f"{memory.gpu_used} / {memory.gpu_total}" if memory.gpu_used is not None else "unavailable"
-                lines = [f"{self.config.resource_policy} · {self.config.lm_service} LM Studio · "
-                         f"server {'online' if up else 'offline'} · STT {self._stt_state}",
-                         f"System available RAM {ram} MiB · GPU 0 used {gpu} MiB · "
-                         f"app working set {memory.process_rss if memory.process_rss is not None else 'unavailable'} MiB"]
+                    states.append(f"{key} · {tr(state)}")
+                ram = f"{memory.ram_free} / {memory.ram_total}" if memory.ram_free is not None else tr("unavailable")
+                gpu = f"{memory.gpu_used} / {memory.gpu_total}" if memory.gpu_used is not None else tr("unavailable")
+                rss = memory.process_rss if memory.process_rss is not None else tr("unavailable")
+                lines = [f"{self.config.resource_policy} · {tr(self.config.lm_service)} LM Studio · "
+                         + tr("server {} · STT {}").format(tr("online" if up else "offline"),tr(self._stt_state)),
+                         tr("System available RAM {} MiB · GPU 0 used {} MiB · app working set {} MiB").format(ram,gpu,rss)]
                 self.bridge.diagnostics.emit("\n".join(lines + states))
             except Exception:
                 self.bridge.diagnostics.emit("Local diagnostics unavailable.")
@@ -434,6 +487,9 @@ class DictationApp:
             worker = self._worker
         if worker is not None:
             worker.join(timeout=1.0)
+        self._retention_timer.stop()
+        self.overlay.hide()
+        self.window.save_layout()
         self.history.close()
         logger.info("Shutting down")
 
@@ -512,12 +568,14 @@ class DictationApp:
             except Exception:
                 self.jobs.release(job)
                 self.bridge.queue_changed.emit(self.jobs.waiting is not None)
+                self.bridge.overlay_state.emit(job.id,"Error")
                 self._mic_failed()
                 return
             self._capture_job = job
             self.jobs.started_capture(job)
+            self.bridge.overlay_state.emit(job.id,"Listening")
             self.bridge.status_changed.emit("listening")
-            if self.config.sounds:
+            if self.settings.get("sounds",self.config.sounds):
                 beep(start=True)
 
     def _mic_failed(self) -> None:
@@ -535,13 +593,15 @@ class DictationApp:
             except Exception:
                 self.jobs.finish_capture(job, "failed", "mic_stop_failed")
                 self.bridge.queue_changed.emit(self.jobs.waiting is not None)
+                self.bridge.overlay_state.emit(job.id,"Error")
                 self._mic_failed()
                 return
-            if self.config.sounds:
+            if self.settings.get("sounds",self.config.sounds):
                 beep(start=False)
             if self.recorder.limit_reached or len(audio) < self.config.min_record_seconds * self.config.audio.sample_rate:
                 reason = "pcm_limit" if self.recorder.limit_reached else "short_capture"
                 self.jobs.finish_capture(job, "discarded", reason)
+                self.bridge.overlay_state.emit(job.id,"Error" if self.recorder.limit_reached else "Idle")
                 self.bridge.queue_changed.emit(self.jobs.waiting is not None)
                 self.bridge.status_changed.emit("processing" if self._worker else "idle")
                 if self.recorder.limit_reached:
@@ -558,6 +618,7 @@ class DictationApp:
                     self.jobs.store.start(job.id, "queued", auto=job.auto)
                 except StorageError:
                     pass  # Original can still be saved after a metadata failure.
+            self.bridge.overlay_state.emit(job.id,"Queued")
             self.bridge.status_changed.emit("Processing · one queued")
             return
         self._worker = threading.Thread(target=self._process, args=(audio, job), daemon=True)
@@ -565,6 +626,7 @@ class DictationApp:
             self._worker.start()
         except RuntimeError:
             self._worker = None
+            self.bridge.overlay_state.emit(job.id,"Error")
             self.jobs.finish_capture(job, "failed", "worker_not_started")
             self.bridge.status_changed.emit("idle")
             self.bridge.notice.emit("Processing could not start. Try again.")
@@ -581,13 +643,15 @@ class DictationApp:
                 if job.repeat_artifact:
                     self.jobs.run_repeat(job)
                 else:
-                    self.jobs.run(job, audio, self.transcriber.transcribe)
+                    self.jobs.run(job, audio, self.transcriber.transcribe, Path(self.config.model.name).name)
         except Exception as exc:
+            self.bridge.overlay_state.emit(job.id,"Error")
             logger.error("processing_failed")
             if not self._closing.is_set():
                 self.bridge.notice.emit("Insufficient memory for transcription." if memory_error(exc)
                                         else "Processing failed. Try again.")
         finally:
+            self.bridge.overlay_state.emit(job.id,"Ended")
             with self._capture_lock:
                 self.jobs.release(job)
                 self._worker = None

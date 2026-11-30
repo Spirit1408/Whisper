@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 import logging
 import re
 import threading
+import time
 from typing import Protocol
 from uuid import uuid4
 
@@ -60,25 +61,35 @@ class Outcome:
     status_saved: bool = True
     artifact: str | None = None
     keep_editor: bool = False
+    phase: str = "Saved"
 
     @property
     def message(self):
+        return self.describe(str)
+
+    def describe(self, translate):
         saved = {"none": "not saved to history", "original": "Original saved", "legacy": "legacy text saved",
                  "result": "result saved"}[self.storage]
+        saved = translate(saved)
         if self.error == "result_write_failed":
-            saved += ", new result not saved"
+            saved += ", " + translate("new result not saved")
         if not self.status_saved:
-            saved += ", processing status not saved"
+            saved += ", " + translate("processing status not saved")
         delivery = {"confirmed": "Delivery confirmed by the field",
                     "paste_dispatched": "Paste dispatched. Check the field before using Copy",
                     "unknown": "Delivery unknown. Check the field before using Copy",
                     "not_requested": "Manual copy only"}.get(self.delivery, self.reason or "Artifact only")
-        return f"{self.processing} · {saved}. {delivery}." + (
-            " Use Copy." if self.delivery in ("skipped", "not_requested") else "")
+        title, sep, detail = self.processing.partition(" (")
+        processing = translate(title)
+        if sep:
+            processing += " (" + translate(detail.removesuffix(")")) + ")"
+        return f"{processing} · {saved}. {translate(delivery)}." + (
+            " " + translate("Use Copy.") if self.delivery in ("skipped", "not_requested") else "")
 
 
 class Coordinator:
-    def __init__(self, store, publish, delivery=None, notice=None):
+    def __init__(self, store, publish, delivery=None, notice=None, stage=None):
+        self.stage = stage or (lambda job, state: None)
         self.store = store
         self.publish = publish
         self.delivery = delivery
@@ -133,6 +144,8 @@ class Coordinator:
                 self._publish(job, replace(job.pending, reason="Paste cancelled"))
             else:
                 self._finish_status(job, "cancelled")
+            if not self.closed:
+                self.stage(job.id, "Cancelled")
             if job is self.waiting:
                 self.release(job)
             return True
@@ -173,6 +186,7 @@ class Coordinator:
         if outcome.error in ("original_write_failed", "result_write_failed"):
             self.unsaved[outcome.id] = outcome
         if not self.closed:
+            self.stage(job.id, "Error" if outcome.error else outcome.phase)
             self.publish(outcome)
 
     def _ready(self, job, outcome, manual_reason=""):
@@ -244,7 +258,7 @@ class Coordinator:
             self._finish_status(job, processing, error)
             self.release(job)
 
-    def run(self, job, audio, transcribe):
+    def run(self, job, audio, transcribe, stt_model=None):
         with self.lock:
             if not self._current(job):
                 return
@@ -253,7 +267,10 @@ class Coordinator:
             except StorageError:
                 pass  # Still obtain the user's text for manual recovery.
         try:
+            self.stage(job.id, "Transcribing")
+            started = time.monotonic()
             original = transcribe(audio)
+            stt_ms = round((time.monotonic() - started) * 1000)
         except Exception as exc:
             with self.lock:
                 if self._current(job):
@@ -272,7 +289,7 @@ class Coordinator:
             try:
                 self.store.original(job.id, original, smart, auto=job.auto,
                                     preset=getattr(job.processor, "preset", None),
-                                    model=getattr(job.processor, "model", ""))
+                                    model=getattr(job.processor, "model", ""), stt_model=stt_model, stt_ms=stt_ms)
             except StaleAttempt:
                 job.finished = True
                 return
@@ -328,7 +345,7 @@ class Coordinator:
             return
         except StorageError:
             outcome = replace(outcome, status_saved=False)
-        self._ready(job, outcome)
+        self._ready(job, replace(outcome, phase="Fallback" if processing == "fallback" else "Error"))
 
     def _transform(self, job, transcript):
         preset = job.processor.preset
@@ -348,7 +365,10 @@ class Coordinator:
         # Neither the SQLite transaction nor the coordinator lock spans inference.
         failure = None
         try:
+            self.stage(job.id, "Processing")
+            started = time.monotonic()
             candidate = job.processor.process(original) if job.processor.enabled else original
+            processing_ms = round((time.monotonic() - started) * 1000)
         except SmartFailure as exc:
             failure = exc
         except Exception as exc:
@@ -365,7 +385,7 @@ class Coordinator:
                 self._smart_failure(job, outcome, status, failure.code)
                 return
             try:
-                self.store.result(job.id, candidate)
+                self.store.result(job.id, candidate, processing_ms)
             except StaleAttempt:
                 self._stale(job)
             except StorageError:

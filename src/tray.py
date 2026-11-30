@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Callable
 
+from i18n import tr
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
@@ -59,6 +60,9 @@ class TrayIcon(QSystemTrayIcon):
         menu.addAction(quit_action)
         self.setContextMenu(menu)
 
+        self.show_action, self.quit_action = show_action, quit_action
+        self.state = "idle"
+        self.retranslate()
         self._on_show = on_show
         self.activated.connect(self._on_activated)
 
@@ -66,11 +70,17 @@ class TrayIcon(QSystemTrayIcon):
         if reason == QSystemTrayIcon.DoubleClick:
             self._on_show()
 
+    def retranslate(self):
+        self.show_action.setText(tr("Show window"))
+        self.quit_action.setText(tr("Quit"))
+        self.set_state(self.state)
+
     def set_state(self, state: str) -> None:
         """state: idle | recording | processing"""
         if state in self._icons:
             self.setIcon(self._icons[state])
-            self.setToolTip(f"Dictation: {state}")
+            self.state = state
+            self.setToolTip(tr("Dictation") + " · " + tr(state.title()))
 
     def notify(self, message: str) -> None:
-        self.showMessage("Dictation", message, QSystemTrayIcon.Information, 3000)
+        self.showMessage(tr("Dictation"), message, QSystemTrayIcon.Information, 3000)
