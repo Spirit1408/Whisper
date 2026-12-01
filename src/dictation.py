@@ -44,6 +44,8 @@ class Request:
     saved_level: str = "original"
     delivery_revoked: threading.Event = field(default_factory=threading.Event)
     cancel_requested: threading.Event = field(default_factory=threading.Event)
+    input_text: object | None = None
+    preview: bool = False
     audio: object | None = None
     submitted: bool = False
     running: bool = False
@@ -62,6 +64,7 @@ class Outcome:
     artifact: str | None = None
     keep_editor: bool = False
     phase: str = "Saved"
+    preview: bool = False
 
     @property
     def message(self):
@@ -101,16 +104,20 @@ class Coordinator:
         self.closed = False
         self.unsaved = {}
 
-    def admit(self, processor, auto=False, *, allow_wait=False):
+    def admit(self, processor, auto=False, *, allow_wait=False, target=..., foreground=None, input_text=None, preview=False):
         with self.lock:
             if self.closed or self.waiting is not None:
                 return None
             if self.active and (not allow_wait or not self.active.running or self.active.cancel_requested.is_set()):
                 return None
-            job = Request(copy(processor), auto=auto, delivery_revoked=self.delivery_revoked)
-            if auto and self.delivery is not None:
+            job = Request(copy(processor), auto=auto, delivery_revoked=self.delivery_revoked,
+                          input_text=input_text, preview=preview)
+            if auto and target is not ...:
+                job.target = target
+            elif auto and self.delivery is not None:
                 try:
-                    job.target = self.delivery.capture()
+                    job.target = (self.delivery.capture(foreground=foreground) if foreground
+                                  else self.delivery.capture())
                 except (OSError, RuntimeError, ValueError):
                     pass
             if self.active is None:
@@ -157,6 +164,7 @@ class Coordinator:
             elif self.waiting is job:
                 self.waiting = None
             job.audio = None
+            job.input_text = None
             if job.target is not None:
                 try:
                     job.target.close()
@@ -179,6 +187,8 @@ class Coordinator:
         self.delivery_revoked = threading.Event()
 
     def _publish(self, job, outcome):
+        if job.preview:
+            outcome = replace(outcome, preview=True)
         if job.repeat_artifact:
             outcome = replace(outcome, artifact=job.repeat_artifact)
         job.finished = True
@@ -266,6 +276,9 @@ class Coordinator:
                 self.store.start(job.id, auto=job.auto)
             except StorageError:
                 pass  # Still obtain the user's text for manual recovery.
+        if job.input_text is not None:
+            self._save_and_process(job, job.input_text.text, None, None)
+            return
         try:
             self.stage(job.id, "Transcribing")
             started = time.monotonic()
@@ -278,6 +291,9 @@ class Coordinator:
                     self._finish_status(job, "failed", "stt_memory" if memory_error(exc) else "stt_failed")
                     raise
             return
+        self._save_and_process(job, original, stt_model, stt_ms)
+
+    def _save_and_process(self, job, original, stt_model, stt_ms):
         with self.lock:
             if not self._current(job):
                 return
@@ -289,7 +305,8 @@ class Coordinator:
             try:
                 self.store.original(job.id, original, smart, auto=job.auto,
                                     preset=getattr(job.processor, "preset", None),
-                                    model=getattr(job.processor, "model", ""), stt_model=stt_model, stt_ms=stt_ms)
+                                    model=getattr(job.processor, "model", ""), stt_model=stt_model, stt_ms=stt_ms,
+                                    source_kind=job.input_text.source if job.input_text else "voice")
             except StaleAttempt:
                 job.finished = True
                 return

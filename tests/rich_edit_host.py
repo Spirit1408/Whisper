@@ -49,6 +49,9 @@ def run():
         style = 0x50000004
     fields = [create(0, field_class, "alpha alpha", style, 0, i * 55, 100, 50, window, None,
                      None, None) for i in range(2)]
+    if "--password" in sys.argv:
+        parent = create(0, "STATIC", "", 0x80000000, 0, 0, 150, 60, None, None, None, None)
+        fields[1] = create(0, "EDIT", "", 0x50000020, 0, 0, 100, 20, parent, None, None, None)
     if not all(fields):
         raise RuntimeError("test_window_unavailable")
     if window:

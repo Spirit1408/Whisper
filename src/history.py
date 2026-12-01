@@ -77,20 +77,25 @@ def migrate_results(db):
 
 
 SELECT_ENTRY = """SELECT a.rowid AS cursor, a.id, a.stt_model, a.stt_ms, a.created_at AS ts, a.original_text AS original,
+       COALESCE(i.kind, CASE WHEN a.original_text IS NULL THEN 'legacy' ELSE 'voice' END) AS source_kind,
        COALESCE(r.text, a.original_text, a.legacy_text) AS text,
        a.legacy_text, a.favorite, a.trashed_at, r.preset_id, r.revision, r.manual, j.id AS job_id, j.processing, j.storage, j.delivery, j.error,
        t.preset_id AS attempted_preset, first_job.delivery AS dictation_delivery
        FROM artifacts a LEFT JOIN results r ON r.artifact_id=a.id AND r.preset_id=a.current_preset
        LEFT JOIN jobs j ON j.id=COALESCE(a.last_job,a.id)
+       LEFT JOIN artifact_inputs i ON i.artifact_id=a.id
        LEFT JOIN jobs first_job ON first_job.id=a.id
        LEFT JOIN attempts t ON t.job_id=j.id WHERE a.trashed=?"""
 
 
 def valid_preference(key, value):
+    from input_policy import valid_input_setting
+    if key in ("app_profiles", "app_exclusions", "quick_actions", "input_hotkeys", "previous_hotkeys"):
+        return valid_input_setting(key, value)
     choices = {"theme": ("system", "light", "dark"), "locale": ("en", "ru", "uk", "pt_BR"),
                "resource_policy": ("balanced", "performance", "economy"),
                "overlay_corner": ("bottom", "top", "left", "right"),
-               "section": ("Artifacts", "Favorites", "Trash", "Presets", "Models", "Diagnostics", "Settings")}
+               "section": ("Artifacts", "Favorites", "Trash", "Presets", "Models", "Diagnostics", "Settings", "Input workspace")}
     if key in choices:
         return value in choices[key]
     if key in ("notifications", "sounds", "overlay_enabled", "navigation_visible", "list_visible", "editor_visible"):
@@ -207,6 +212,10 @@ class HistoryStore:
                     migrate_results(db)
                 if version < 3:
                     migrate_library(db)
+                # Optional v3 extension. Older clients keep working and their deletes cascade.
+                db.execute("""CREATE TABLE IF NOT EXISTS artifact_inputs (
+                    artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL CHECK(kind IN ('manual','selection','clipboard')))""")
                 db.execute("""UPDATE jobs SET processing='interrupted'
                               WHERE processing IN ('queued','capturing','transcribing','transforming')""")
                 db.execute("UPDATE jobs SET delivery='unknown' WHERE delivery IN ('dispatching','paste_dispatched')")
@@ -288,7 +297,8 @@ class HistoryStore:
                          ON CONFLICT(id) DO UPDATE SET processing=excluded.processing
                          WHERE jobs.processing IN ('capturing','queued')""", (job, processing, "skipped" if auto else "not_requested"))
 
-    def original(self, job, text, smart, *, auto=False, preset=None, model="", stt_model=None, stt_ms=None):
+    def original(self, job, text, smart, *, auto=False, preset=None, model="", stt_model=None, stt_ms=None,
+                 source_kind="voice"):
         def save(db):
             row = db.execute("SELECT original_text FROM artifacts WHERE id=?", (job,)).fetchone()
             if row:
@@ -297,6 +307,8 @@ class HistoryStore:
                 return
             db.execute("INSERT INTO artifacts(id,created_at,original_text,stt_model,stt_ms) VALUES(?,?,?,?,?)",
                        (job, time.time(), text, stt_model, stt_ms))
+            if source_kind != "voice":
+                db.execute("INSERT INTO artifact_inputs(artifact_id,kind) VALUES(?,?)", (job, source_kind))
             # May succeed even if the earlier metadata-only transaction failed.
             changed = db.execute("""INSERT INTO jobs VALUES(?,?,?,'original',?,NULL)
                           ON CONFLICT(id) DO UPDATE SET artifact_id=excluded.artifact_id,
@@ -513,11 +525,19 @@ class HistoryStore:
                 try:
                     value = json.loads(stored)
                 except (ValueError, TypeError, RecursionError):
-                    continue
+                    value = None
                 if valid_preference(key, value):
                     result[key] = value
+                elif key == "app_exclusions":
+                    result[key] = None  # Unreadable exclusions disable external capture and delivery.
             return result
         return self._call(read)
+
+    def set_preferences(self, values):
+        if not all(valid_preference(key, value) for key, value in values.items()):
+            raise ValueError("unsupported_preference")
+        rows = [(key, json.dumps(value)) for key, value in values.items()]
+        self._write(lambda db: db.executemany("INSERT OR REPLACE INTO preferences VALUES(?,?)", rows))
 
     def set_preference(self, key, value):
         if not valid_preference(key, value):

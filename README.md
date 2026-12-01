@@ -26,7 +26,7 @@ M1c — первый стабильный релиз с Raw и Smart. Исход
 
 ## Features
 
-- Push-to-talk global hotkey (default: `Ctrl+Win`)
+- Push-to-Talk, Toggle-to-Talk and configurable global shortcuts for presets, selections, clipboard and commands.
 - Russian + English with automatic language detection
 - GPU transcription (CUDA, `large-v3-turbo` by default)
 - Three-panel PySide6 workspace with an artifact library, version selector and text editor.
@@ -76,9 +76,17 @@ Open **Artifacts** to browse or search for words in a dictation and its current 
 
 Use **Copy** or **Export text** for the text currently in the editor. Export creates a new local UTF-8 text file. **Settings** controls appearance, delivery, microphone, sounds, notifications and the floating indicator. The indicator follows the chosen screen and corner and shows the incoming microphone level while listening. Close the window to keep dictating from the tray.
 
+### Input workspace
+
+Open **Input workspace** for the manual editor, clipboard processing, application profiles and global shortcuts. **Preview result** saves the artifact and opens the result for review. Voice, typed text, a verified selection and an explicit clipboard read use the same preset and queue. A waiting task keeps its original input.
+
+Hold **Ctrl+Win** for Push-to-Talk. Press **Ctrl+Alt+F7** to start or stop Toggle-to-Talk. In a compatible document, **Ctrl+Alt+F8** processes the selection, **Ctrl+Alt+F9** processes plain clipboard text, and **Ctrl+Alt+F10** opens the global Command Palette. Shortcuts can be reassigned or cleared. Preset shortcuts record while held. The shortcuts dialog reports Windows registration errors and can restore the previous assignments.
+
+App profiles match the full executable path at command time. Set a preset and a delivery mode for an app or add executable names to the exclusion list. A one-time preset takes precedence over the app profile. A selection or clipboard Quick Action can choose preview, save only or verified delivery. If the recipient changes, use Copy on the saved artifact. [Windows compatibility and acceptance report](docs/M5-RESULTS.md)
+
 ### Delivering a dictation
 
-Choose **Auto Paste · verified fields**, place the caret or select a short span in a test document, then hold the hotkey and speak after the recording signal. The two candidate profiles are packaged Windows Notepad with a native `RichEditD2DPT` document and system WordPad with `RICHEDIT50W`. Each dictation checks the active process, window, field, range and clipboard sequence. Single-line text can be inserted or replace the verified selection. A failed check leaves the result available for Copy. Terminals, browsers, chats, password and elevated windows use manual delivery.
+Choose **Auto Paste · verified fields**, place the caret or select a short span in a test document, then hold the hotkey and speak after the recording signal. Addressed delivery is enabled for the verified packaged Windows Notepad document (`RichEditD2DPT`). System Rich Edit was exercised separately in a test host. WordPad remains outside the enabled delivery matrix. Each dictation checks the active process, window, field, range and clipboard sequence. Single-line text can be inserted or replace the verified selection. A failed check leaves the result available for Copy. Terminals, browsers, chats, password and elevated windows use manual delivery.
 
 **Delivery confirmed** means the exact text was read back from the addressed range. After **Paste dispatched** or **Delivery unknown**, check the original field before pasting manually. Restarting never resends. Choose **Artifact Only** to turn off recipient inspection. Use **Copy** on the current editor text, including edits or an unsaved result. See the [Windows test matrix and release check](docs/TESTING.md).
 
@@ -131,7 +139,6 @@ Edit `config.yaml`:
 
 ## Notes
 
-- The hotkey will not work inside windows running as Administrator unless this app is
-  also started as Administrator (limitation of low-level keyboard hooks).
+- Protected and elevated windows are ineligible for external capture and automatic delivery. A shortcut may also be reserved by Windows or intercepted by another app.
 - If CUDA DLLs are not found, make sure `nvidia-cublas-cu12` and `nvidia-cudnn-cu12`
   are installed in the same virtualenv (they are in `requirements.txt`).

@@ -56,6 +56,10 @@ class RichRange:
         self.selection = doc.interface(8)  # ITextDocument::GetSelection
         self.range = self.selection.interface(11)  # ITextRange::GetDuplicate
         automation = C.WinDLL("oleaut32")
+        self.context_range = self.range.interface(11)
+        start, end = self.range.number(14), self.range.number(16)
+        checked(self.context_range.call(15, (LONG,), (max(0, start - 16),)))
+        checked(self.context_range.call(17, (LONG,), (end + 16,)))
         self.free = bind(automation, "SysFreeString", None, PTR)
         self.allocate = bind(automation, "SysAllocString", PTR, W.LPCWSTR)
         self.length = bind(automation, "SysStringLen", W.UINT, PTR)
@@ -68,9 +72,18 @@ class RichRange:
                 and self.selection.number(16) == self.range.number(16) == end
                 and self.range.number(52) == -1)
 
+    def context(self):
+        start, end = self.context_range.number(14), self.context_range.number(16)
+        if not 0 <= end - start <= 1056:
+            raise ValueError("context_changed")
+        return start, end, self._text(self.context_range)
+
     def text(self):
+        return self._text(self.range)
+
+    def _text(self, span):
         string = PTR()
-        checked(self.range.call(7, (C.POINTER(PTR),), (C.byref(string),)))
+        checked(span.call(7, (C.POINTER(PTR),), (C.byref(string),)))
         try:
             return C.wstring_at(string, self.length(string)) if string else ""
         finally:

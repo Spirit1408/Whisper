@@ -116,6 +116,17 @@ class WindowsTarget:
             return None
         return info.focus
 
+    def foreground_app(self):
+        from input_policy import Foreground
+        window = self.foreground()
+        pid = W.DWORD()
+        if not window or not self.thread(window, C.byref(pid)):
+            return None
+        image, created = self._process(pid.value)
+        if not image or not created or self.foreground() != window:
+            return None
+        return Foreground(image, window, pid.value, created)
+
     def capture(self, excluded=()):
         window = self.foreground()
         pid = W.DWORD()

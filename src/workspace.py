@@ -29,7 +29,7 @@ from preset_ui import PresetControls
 from resources import recorded_benchmark
 
 LIBRARY = ("Artifacts", "Favorites", "Trash")
-SECTIONS = (*LIBRARY, "Presets", "Models", "Diagnostics", "Settings")
+SECTIONS = (*LIBRARY, "Presets", "Models", "Diagnostics", "Input workspace", "Settings")
 
 
 def column(parent=None, margins=(18, 16, 18, 16)):
@@ -218,6 +218,8 @@ class WorkspaceFrame(QWidget):
         content.addWidget(self.metadata)
 
         self._build_pages()
+        from input_ui import build_input_page
+        build_input_page(self)
         self.result_label = label("", "notice")
         self.result_label.setWordWrap(True)
         self.result_label.hide()

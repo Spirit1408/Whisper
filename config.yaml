@@ -1,4 +1,4 @@
-# Push-to-talk hotkey (keyboard library syntax). Examples: "ctrl+windows", "ctrl+alt", "f9"
+# Initial Push-to-Talk shortcut; Workspace can override it. Examples: "ctrl+windows", "ctrl+alt", "f9"
 hotkey: "ctrl+windows"
 
 # Whisper model settings

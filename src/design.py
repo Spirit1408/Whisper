@@ -155,6 +155,10 @@ def icon(name, color):
         line((3, 16), (12, 21), (21, 16))
     elif name == "Diagnostics":
         line((2, 13), (7, 13), (10, 5), (14, 19), (17, 11), (22, 11))
+    elif name == "Input workspace":
+        painter.drawRoundedRect(QRectF(3, 6, 18, 12), 2, 2)
+        line((6, 10), (18, 10))
+        line((8, 14), (16, 14))
     elif name == "Settings":
         for radius in (8, 3):
             painter.drawEllipse(QPointF(12, 12), radius, radius)

@@ -1,4 +1,4 @@
-"""Single-request Windows helper. Anonymous pipes only. stdout carries status codes."""
+"""Single-request Windows helper. Private pipes carry status and the requested selection."""
 import ctypes as C
 from ctypes import wintypes as W
 from contextlib import ExitStack
@@ -47,14 +47,16 @@ class Changes:
 
 
 class PinnedTarget:
-    def __init__(self, stack, native, target):
+    def __init__(self, stack, native, target, changes=None, field_allowed=None):
         self.native, self.target = native, target
-        if native.capture() != target or target.end - target.start > 1024:
+        self.field_allowed = field_allowed or (lambda: True)
+        if native.capture() != target or target.end - target.start > 1024 or not self.field_allowed():
             raise ValueError("target_unavailable")
-        self.changes = Changes(stack, native.user, target)
+        self.changes = changes or Changes(stack, native.user, target)
         self.span = RichRange(stack, target.field)
         if not self.span.matches(target.start, target.end):
             raise ValueError("range_unavailable")
+        self.context = self.span.context()
         self.selected = ""
         if target.end != target.start:
             self.selected = self.span.text()
@@ -63,9 +65,10 @@ class PinnedTarget:
 
     def valid(self):
         t = self.target
-        return (self.native.capture() == t and self.span.matches(t.start, t.end)
+        return (self.native.capture() == t and self.field_allowed() and self.native.capture() == t
+                and self.span.matches(t.start, t.end)
                 and (t.start == t.end or self.span.text() == self.selected)
-                and self.changes.unchanged() and self.native.foreground() == t.window
+                and self.span.context() == self.context and self.changes.unchanged() and self.native.foreground() == t.window
                 and self.native.sequence() == t.clipboard_sequence)
 
     def deliver(self, text):
@@ -88,15 +91,48 @@ def serve():
             packet = json.loads(sys.stdin.buffer.readline())
             native = WindowsTarget()
             target = Target(**packet["target"])
-            pinned = PinnedTarget(stack, native, target)
-            if not pinned.valid() or native.input_tick() != packet["input_tick"]:
+            selection = packet.get("selection", False)
+            replace_allowed = packet.get("replace", True)
+            if native.capture() != target:
                 return
-            respond("ready")
+            changes = Changes(stack, native.user, target)
+            if native.input_tick() != packet["input_tick"]:
+                return
+            from uia_guard import FieldGuard
+            guard = FieldGuard(stack, target)
+            if not guard.allowed():
+                return
+            if selection:
+                from selection_input import read_selection
+                method, value = read_selection(target)
+                if method == "denied" or native.capture() != target or not guard.allowed() or not changes.unchanged():
+                    return
+                if method == "no-pattern":
+                    if not packet.get("fallback"):
+                        return
+                    from clipboard_input import ClipboardReader
+                    value = ClipboardReader(native).read(
+                        target.clipboard_sequence, (), expected_pid=target.pid,
+                        expected_owners=(target.window, target.field))
+            if not changes.unchanged():
+                return
+            pinned = PinnedTarget(stack, native, target, changes, guard.allowed)
+            if not pinned.valid():
+                return
+            if selection:
+                if not value or pinned.selected != value:
+                    return
+                tag = "selected " if method == "text" else "copied "
+                respond(tag + json.dumps(value, ensure_ascii=True))
+            else:
+                respond("ready")
             for line in sys.stdin.buffer:
                 packet = json.loads(line)
                 if packet == "verify":
                     respond("ready" if pinned.valid() else "skipped")
                 elif isinstance(packet, dict) and "text" in packet:
+                    if not replace_allowed or selection and method != "text":
+                        return
                     status = "unknown"  # An exception can follow a completed COM call.
                     status = pinned.deliver(packet["text"])
                     return

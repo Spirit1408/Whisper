@@ -18,7 +18,10 @@ from dictation import Coordinator, SpeechRecognizer
 from delivery import WindowsDelivery
 from gui import GuiBridge, MainWindow
 from history import HistoryStore, StorageError
-from hotkey import PushToTalkHotkey
+from hotkey import GlobalHotkeys, defaults
+from input_commands import CommandContext, capture_command, read_command
+from input_policy import InputText, excluded_names, resolve
+from win_target import WindowsTarget
 from overlay import Indicator
 from local_files import local_file
 from i18n import tr
@@ -103,7 +106,7 @@ class DictationApp:
         # Thread-safe bridge: worker threads emit, GUI thread reacts
         self.bridge = GuiBridge()
         self.jobs = Coordinator(self.history, self.bridge.transcribed.emit,
-                                WindowsDelivery(self.config.excluded_processes), self.bridge.notice.emit,
+                                WindowsDelivery(excluded_names(self.settings, self.config.excluded_processes)), self.bridge.notice.emit,
                                 self.bridge.overlay_state.emit)
         self.window = MainWindow(self.settings, self.history, self.jobs.ram_results,
                                  policy=self.config.resource_policy, sounds=self.config.sounds, stt_name=configured_stt)
@@ -149,11 +152,15 @@ class DictationApp:
 
         # Heavy import deferred so the UI shows up while the model loads
         self.transcriber: SpeechRecognizer | None = None
-        self.hotkey = PushToTalkHotkey(
-            self.config.hotkey,
-            on_press=self._on_hotkey_press,
-            on_release=self._on_hotkey_release,
-        )
+        self.hotkey = GlobalHotkeys(self.settings.get("input_hotkeys", defaults(self.config.hotkey)),
+                                    self._shortcut, self._shortcut_release, self.window)
+        self.window.configure_shortcuts = self._configure_shortcuts
+        self.window.default_shortcuts = defaults(self.config.hotkey)
+        self.window.input_requested.connect(self._workspace_input)
+        self.window.profiles_changed.connect(self._profiles_changed)
+        self.window.prepare_palette = self._prepare_palette
+        self._palette_context = None
+        self._record_owner = None
         self._capture_job = None
         self._worker = None
         self._capture_lock = threading.Lock()
@@ -163,6 +170,10 @@ class DictationApp:
     def run(self) -> int:
         self.tray.show()
         self.window.show()
+        try:
+            self.hotkey.start()
+        except (OSError, ValueError) as exc:
+            self._shortcut_error(exc)
         self._maintain_history()
         self._retention_timer.start()
         if self.window.section == "Diagnostics":
@@ -217,12 +228,10 @@ class DictationApp:
                 sample_rate=self.config.audio.sample_rate,
                 on_state=stt_progress,
             )
-            with self._capture_lock:
-                if self._closing.is_set():
-                    return
-                self.hotkey.start()
+            if self._closing.is_set():
+                return
             self._stt_state = "ready"
-            self.bridge.notice.emit(tr("Ready. Hold {} to dictate.").format(self.config.hotkey))
+            self.bridge.notice.emit("Ready")
         except FileNotFoundError:
             self._stt_state = "local files unavailable"
             logger.warning("local_stt_resource_missing")
@@ -510,13 +519,132 @@ class DictationApp:
 
     # --- dictation flow ------------------------------------------------
 
-    def _admit(self, *, auto=False, repeat=None):
+    def _shortcut_error(self, exc):
+        if isinstance(exc, OSError):
+            message = tr("Windows shortcut registration failed ({})").format(exc.errno)
+            if getattr(exc, "chord", ""):
+                message += " · " + exc.chord
+        else:
+            message = tr(str(exc))
+        self.window.shortcut_diagnostic = message
+        self.bridge.notice.emit(message)
+        return message
+
+    def _configure_shortcuts(self, bindings):
+        if self._capture_job:
+            return tr("Finish recording first")
+        try:
+            from hotkey import WindowsKeys
+            self.hotkey.backend = self.hotkey.backend or WindowsKeys()
+            previous = self.hotkey.bindings if self.hotkey.started else self.settings.get("input_hotkeys", {})
+            values = {"input_hotkeys": bindings}
+            if previous != bindings:
+                values["previous_hotkeys"] = previous
+            self.hotkey.apply(bindings, lambda: self.settings.set_many(values))
+            self.hotkey.listen()
+        except (OSError, ValueError) as exc:
+            return self._shortcut_error(exc)
+        self.window.shortcut_diagnostic = ""
+        return ""
+
+    def _profiles_changed(self):
+        previous = self.jobs.delivery.excluded
+        current = excluded_names(self.settings, self.config.excluded_processes)
+        self.jobs.delivery.excluded = current
+        if current is None or previous is not None and current.difference(previous):
+            self.jobs.disable_auto()
+
+    def _shortcut_release(self, action):
+        if self._record_owner == action:
+            self._record_owner = None
+            self._on_hotkey_release()
+
+    def _shortcut(self, action):
+        if self._closing.is_set():
+            return
+        if QApplication.activeModalWidget() is not None and not (self._capture_job and self._record_owner == action):
+            return
+        if action in ("ptt", "toggle") or action.startswith("preset/"):
+            if self._capture_job:
+                if action == self._record_owner == "toggle":
+                    self._shortcut_release(action)
+                return
+            if self.transcriber is None:
+                self.bridge.notice.emit("Speech model unavailable")
+                return
+            self._on_hotkey_press(action[7:] if action.startswith("preset/") else None)
+            self._record_owner = action if self._capture_job else None
+        else:
+            self._external_command(action)
+
+    def _prepare_palette(self):
+        if self._palette_context is not None:
+            return False
+        self._external_command("palette")
+        return True
+
+    def _external_command(self, action):
+        try:
+            context = capture_command(self.jobs.delivery, action.removeprefix("preview/"))
+        except (OSError, ValueError, RuntimeError):
+            context = CommandContext()
+        try:
+            if action == "palette":
+                self._palette_context = context
+                self.window.show_and_raise()
+                self.window.open_palette()
+            else:
+                self._submit_input(action, context)
+        finally:
+            self._palette_context = None
+            context.close()
+
+    def _workspace_input(self, source):
+        if self._palette_context is not None:
+            self._submit_input(source, self._palette_context)
+        elif source.removeprefix("preview/") == "manual":
+            self._submit_input(source, CommandContext())
+        else:
+            self._external_command(source)
+
+    def _submit_input(self, source, context):
+        preview_only = source.startswith("preview/")
+        source = source.removeprefix("preview/")
+        try:
+            candidate = (InputText(source, self.window.manual_text.toPlainText()) if source == "manual"
+                         else read_command(source, context, self.jobs.delivery.excluded))
+        except (ValueError, OSError, RuntimeError):
+            self.bridge.notice.emit("Input unavailable")
+            return
+        with self._capture_lock:
+            job = self._admit(auto=True, input_text=candidate, context=context, preview_only=preview_only)
+            if job:
+                if job.target is context.target:
+                    context.target = None
+                self._start_worker(None, job)
+
+    def _admit(self, *, auto=False, repeat=None, input_text=None, context=None, explicit=None, preview_only=False):
         state = self.window.selection
         with state.lock:
             active = state.active
             if self.settings.get("active_preset") is None:
                 active = "strict" if self.postprocessor.enabled else "raw"
-            preset = state.definitions.get(state.once or active)
+            source = input_text.source if input_text else "voice"
+            target = context.target if context is not None else ...
+            if input_text is not None and context is not None and not context.replace_allowed:
+                target = None
+            foreground = context.app if context is not None else None
+            if context is None and auto and (self.settings.get("app_profiles") or self.settings.get("app_exclusions")):
+                foreground = WindowsTarget().foreground_app()
+                if foreground is None:
+                    target = None
+            key, policy = resolve(self.settings, source, foreground.image if foreground else "",
+                                  active, state.once, explicit)
+            if preview_only:
+                policy = "preview"
+            if repeat:
+                key, policy = state.once or active, "artifact"
+            preset = state.definitions.get(key)
             if preset is None:
                 self.bridge.notice.emit("Preset unavailable. Select an available preset.")
                 return None
@@ -524,8 +652,9 @@ class DictationApp:
             if processor.enabled and processor.model and self._checked_models:
                 key = next((k for k, v in self._loaded_models.items() if v == processor.model), None)
                 processor.check_instance = lambda identifier, timeout: self.lm.still_ready(key, identifier, timeout)
-            job = self.jobs.admit(processor, auto=auto and self.settings.get("delivery_mode") == "auto",
-                                  allow_wait=self._worker is not None)
+            job = self.jobs.admit(processor, auto=auto and policy == "auto",
+                                  allow_wait=self._worker is not None, target=target, foreground=foreground,
+                                  input_text=input_text, preview=policy == "preview")
             if job is None:
                 self.bridge.notice.emit("Busy. Try again after processing.")
                 return None
@@ -537,7 +666,7 @@ class DictationApp:
                     self.jobs.release(job)
                     self.bridge.notice.emit("Source unavailable or changed. Reopen the saved version.")
                     return None
-            if state.once:
+            if state.once and not explicit:
                 state.once = None
                 self.bridge.presets_used.emit()
             self.bridge.queue_changed.emit(self.jobs.waiting is not None)
@@ -556,11 +685,11 @@ class DictationApp:
             if job:
                 self._start_worker(None, job)
 
-    def _on_hotkey_press(self) -> None:
+    def _on_hotkey_press(self, preset=None) -> None:
         with self._capture_lock:
             if self._closing.is_set() or self.transcriber is None or self._capture_job is not None:
                 return
-            job = self._admit(auto=True)
+            job = self._admit(auto=True, explicit=preset)
             if job is None:
                 return
             try:
@@ -642,6 +771,8 @@ class DictationApp:
                 self.bridge.status_changed.emit("processing")
                 if job.repeat_artifact:
                     self.jobs.run_repeat(job)
+                elif job.input_text is not None:
+                    self.jobs.run(job, None, None)
                 else:
                     self.jobs.run(job, audio, self.transcriber.transcribe, Path(self.config.model.name).name)
         except Exception as exc:

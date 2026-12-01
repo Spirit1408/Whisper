@@ -268,3 +268,42 @@ Formatter	Форматирование	Форматування	Formatação
 Task Extractor	Извлечение задач	Виділення завдань	Extrator de tarefas
 Summarizer	Краткое изложение	Стислий виклад	Resumo
 Prompt Engineer	Редактор промптов	Редактор запитів	Editor de prompts
+Preview selection	Предпросмотр выделения	Перегляд виділення	Pré-visualizar seleção
+Preview clipboard	Предпросмотр буфера	Перегляд буфера	Pré-visualizar área de transferência
+Input workspace	Источники ввода	Джерела введення	Fontes de entrada
+Manual editor	Ручной ввод	Ручне введення	Editor manual
+Voice	Голос	Голос	Voz
+Selection	Выделение	Виділення	Seleção
+Clipboard	Буфер обмена	Буфер обміну	Área de transferência
+Process text	Обработать текст	Обробити текст	Processar texto
+Process clipboard	Обработать буфер	Обробити буфер	Processar área de transferência
+Process selection	Обработать выделение	Обробити виділення	Processar seleção
+Quick Actions	Быстрые действия	Швидкі дії	Ações rápidas
+Use a global shortcut in the source document to process its selection.	Для обработки выделения нажмите глобальную комбинацию в исходном документе.	Щоб обробити виділення, натисніть глобальну комбінацію у вихідному документі.	Use um atalho global no documento de origem para processar a seleção.
+Configure actions	Настроить действия	Налаштувати дії	Configurar ações
+Application profiles	Профили приложений	Профілі застосунків	Perfis de aplicativos
+Restore previous shortcuts	Вернуть прежние клавиши	Повернути попередні клавіші	Restaurar atalhos anteriores
+Global shortcuts	Глобальные клавиши	Глобальні клавіші	Atalhos globais
+Inherit	Наследовать	Успадкувати	Herdar
+Preview result	Предпросмотр результата	Попередній перегляд результату	Pré-visualizar resultado
+Preset	Пресет	Пресет	Predefinição
+Profile	Профиль	Профіль	Perfil
+New profile	Новый профиль	Новий профіль	Novo perfil
+Application path	Путь к приложению	Шлях до застосунку	Caminho do aplicativo
+Choose application	Выбрать приложение	Вибрати застосунок	Escolher aplicativo
+Remove profile	Удалить профиль	Видалити профіль	Remover perfil
+Excluded executables	Исключения (.exe)	Винятки (.exe)	Executáveis excluídos
+Check the application path and exclusions	Проверьте путь к приложению и имена исключений.	Перевірте шлях до застосунку й назви винятків.	Verifique o caminho do aplicativo e os nomes excluídos.
+Too many profiles	Достигнут лимит профилей.	Досягнуто ліміту профілів.	Limite de perfis atingido.
+Push-to-Talk	Запись при удержании	Запис під час утримання	Gravar enquanto pressiona
+Toggle-to-Talk	Запись по переключению	Запис за перемиканням	Alternar gravação
+Leave blank to disable. Preset shortcuts use Push-to-Talk.	Пустая строка отключает комбинацию. Для записи с пресетом удерживайте его клавиши.	Порожнє поле вимикає комбінацію. Для запису з пресетом утримуйте його клавіші.	Deixe em branco para desativar. Mantenha o atalho da predefinição pressionado para gravar.
+Invalid shortcut	Недопустимое сочетание клавиш.	Недопустиме сполучення клавіш.	Atalho inválido.
+Overlapping shortcuts	Комбинации совпадают или одна входит в другую.	Комбінації збігаються або одна входить в іншу.	Os atalhos coincidem ou um contém o outro.
+Workspace shortcut conflict	Комбинация занята командой Workspace.	Комбінацію використовує команда робочого простору.	O atalho está em uso na área de trabalho.
+Release recording shortcut first	Сначала отпустите клавиши записи.	Спочатку відпустіть клавіші запису.	Primeiro solte o atalho de gravação.
+Finish recording first	Сначала завершите запись.	Спочатку завершіть запис.	Primeiro conclua a gravação.
+Restart to register more shortcuts	Перезапустите приложение для регистрации новых сочетаний.	Перезапустіть застосунок для реєстрації нових сполучень.	Reinicie o aplicativo para registrar mais atalhos.
+Windows shortcut registration failed ({})	Windows отклонила регистрацию клавиш (код {}).	Windows відхилила реєстрацію клавіш (код {}).	O Windows recusou o registro do atalho (código {}).
+Input unavailable	Источник недоступен. Проверьте выделение, формат буфера или текст в редакторе.	Джерело недоступне. Перевірте виділення, формат буфера або текст у редакторі.	Entrada indisponível. Verifique a seleção, o formato da área de transferência ou o texto do editor.
+Speech model unavailable	Речевая модель недоступна.	Мовна модель недоступна.	Modelo de voz indisponível.

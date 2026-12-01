@@ -152,9 +152,14 @@ class MainWindow(WorkspaceFrame):
     repeat_requested = Signal(str, str, int)
     draft_started = Signal(str)
     manual_delivery_requested = Signal()
+    input_requested = Signal(str)
+    profiles_changed = Signal()
 
     def __init__(self, settings: SettingsStore, history: HistoryStore, ram_results, *, policy="balanced", sounds=True, stt_name="large-v3-turbo"):
         super().__init__()
+        from hotkey import defaults
+        self.shortcut_diagnostic = ""
+        self.default_shortcuts = defaults("ctrl+windows")
         self.settings = settings
         self.history = history
         self.ram_results = ram_results
@@ -406,6 +411,10 @@ class MainWindow(WorkspaceFrame):
             self.show_notice("Select a saved version. Save or discard any editor changes first.")
 
     def add_transcription(self, outcome):
+        if getattr(outcome, "preview", False) and not self._dirty:
+            self.navigate("Artifacts")
+            self._toggle_panel("Editor", True)
+            self.show_and_raise()
         self.refresh_history()
         if self.section == "Trash":
             self.show_notice(outcome.describe(tr))
@@ -662,7 +671,10 @@ class MainWindow(WorkspaceFrame):
                 status += "   ·   " + tr("Initial delivery") + "  " + tr(first)
             if entry.get("error"):
                 status += "   ·   " + tr(SMART_ERRORS.get(entry["error"],entry["error"]))
-            self.metadata.setText(status+"\n"+tr("Model")+"  "+(model or tr("Unavailable"))+
+            from input_ui import SOURCE_LABELS
+            kind = entry.get("source_kind")
+            source = tr(SOURCE_LABELS.get(kind, "Voice" if kind == "voice" else "Original unknown"))
+            self.metadata.setText(status+"\n"+source+"   ·   "+tr("Model")+"  "+(model or tr("Unavailable"))+
                                   "   ·   "+tr("Time")+"  "+elapsed)
         else:
             self.metadata.clear()
@@ -675,9 +687,13 @@ class MainWindow(WorkspaceFrame):
             self._mark_selected()
 
     def open_palette(self):
+        if getattr(self, "prepare_palette", None) and self.prepare_palette():
+            return
         dialog = CommandPalette(self)
-        dialog.exec()
-        dialog.deleteLater()
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     def _choose_stt(self):
         folder = QFileDialog.getExistingDirectory(self,tr("Choose local folder"))
