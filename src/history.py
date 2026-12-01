@@ -144,11 +144,14 @@ def timestamp(value):
     return None
 
 
+def default_profile():
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "LocalAIInputWorkspace"
+
+
 class HistoryStore:
     def __init__(self, path=None, legacy_dir=LEGACY_DIR):
         if path is None:
-            base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
-            path = base / "LocalAIInputWorkspace" / "artifacts.sqlite3"
+            path = default_profile() / "artifacts.sqlite3"
         self.path = Path(path)
         self._owner = ThreadPoolExecutor(max_workers=1, thread_name_prefix="artifact-store")
         self._gate = threading.Lock()

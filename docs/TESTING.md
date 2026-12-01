@@ -1,5 +1,22 @@
 # Стратегия проверки
 
+## Выпускные проверки M6
+
+[Протокол RC, уровни тестирования, состав, контрольные суммы и решение о выпуске](M6-RESULTS.md). Для повторения нужны локальная сборка и временные синтетические профили. Сценарий для отдельного хоста находится в [инструкции RC](RELEASE.md#приёмка-на-чистой-windows).
+
+```powershell
+$exe = (Resolve-Path build/release/LocalAIInput-1.0.0-rc.1/LocalAIInput.exe).Path
+$runtime = Join-Path (Split-Path $exe) 'python.exe'
+& ./.venv/Scripts/python.exe -B -m unittest discover -s tests -p 'test_*.py'
+& ./.venv/Scripts/python.exe -B experiments/m6/exe_smoke.py $exe
+& ./.venv/Scripts/python.exe -B experiments/m6/exe_smoke.py $exe --smart
+& ./.venv/Scripts/python.exe -B experiments/m6/exe_smoke.py $exe --gpu --smart
+& $runtime -B experiments/m6/runtime_smoke.py
+& $runtime -B experiments/m6/visual_check.py build/m6-evidence/screens
+```
+
+EXE-проверка создаёт отдельный desktop и профиль. По умолчанию кеш весов пуст. Флаг `--gpu` открывает обычный локальный кеш и требует успешного прогрева Whisper в процессе EXE. Через UI Automation проверка выполняет ручной ввод и предпросмотр, прерывает только собственный процесс и проверяет сохранённую запись после перезапуска. В варианте Raw также проверяются правка, избранное, поиск, корзина и восстановление. Для `--smart` нужна уже готовая общая Qwen2.5. Проба с синтетической речью использует комплектный Python, локальные веса, готовую Qwen2.5 и установленный на тестовом стенде ffmpeg с flite. Визуальная проба прогоняет 96 сочетаний на каждом заданном `QT_SCALE_FACTOR`. Микрофон, пользовательский буфер и HKCU Run не изменяются этими проверками.
+
 ## Проверки M5
 
 [Результаты M5, матрица Windows, снимки и минимальный ручной сценарий](M5-RESULTS.md). На 30 ноября 2026 года прошли 170 из 172 тестов. Два прежних платформенных пропуска и физические сценарии перечислены в отчёте.

@@ -110,7 +110,7 @@ def console_classification(native):
     # Create a separate console on the probe desktop. Only its own HWND crosses the pipe.
     source = ("import ctypes as c,sys; f=c.WinDLL('kernel32').GetConsoleWindow; "
               "f.restype=c.c_void_p; print(f() or 0,flush=True); sys.stdin.readline()")
-    with subprocess.Popen([sys._base_executable, "-I", "-c", source],
+    with subprocess.Popen([sys._base_executable, "-I", "-B", "-c", source],
                           creationflags=subprocess.CREATE_NEW_CONSOLE,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as host:
         try:

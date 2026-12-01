@@ -14,16 +14,19 @@ logger = logging.getLogger(__name__)
 SILENCE_RMS_THRESHOLD = 0.005
 
 
+_dll_handles = []
+
+
 def _add_nvidia_dll_dirs() -> None:
     """Make pip-installed cuBLAS/cuDNN DLLs discoverable on Windows."""
     if os.name != "nt":
         return
-    for pkg in ("cublas", "cudnn"):
+    for pkg in ("cublas", "cudnn", "cuda_nvrtc"):
         try:
             module = __import__(f"nvidia.{pkg}", fromlist=[pkg])
             bin_dir = Path(module.__path__[0]) / "bin"
             if bin_dir.exists():
-                os.add_dll_directory(str(bin_dir))
+                _dll_handles.append(os.add_dll_directory(str(bin_dir)))
                 os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
         except ImportError:
             logger.debug("nvidia.%s not installed, skipping DLL dir setup", pkg)
@@ -59,6 +62,9 @@ class Transcriber:
         if str(model_name).startswith(("\\\\", "//")):
             raise ValueError("A local model directory is required")
         folder = Path(model_name)
+        if os.name == "nt":
+            from local_files import local_file
+            folder = local_file(folder.absolute())
         if not folder.is_dir():
             try:
                 folder = Path(download_model(model_name, local_files_only=True))

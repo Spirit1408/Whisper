@@ -26,6 +26,7 @@ from overlay import Indicator
 from local_files import local_file
 from i18n import tr
 from lmstudio import LMStudioManager
+from presets import InvalidPreset
 from postprocessor import PostProcessor
 from settings import SettingsStore
 from resources import memory_error, memory_snapshot
@@ -78,7 +79,7 @@ class DictationApp:
         if saved_stt:
             try:
                 self.config.model.name = str(local_file(saved_stt))
-            except (ValueError, OSError):
+            except (InvalidPreset, ValueError, OSError):
                 logger.warning("invalid_stt_preference")
         self.config.resource_policy = self.settings.get("resource_policy", self.config.resource_policy)
 
@@ -109,7 +110,8 @@ class DictationApp:
                                 WindowsDelivery(excluded_names(self.settings, self.config.excluded_processes)), self.bridge.notice.emit,
                                 self.bridge.overlay_state.emit)
         self.window = MainWindow(self.settings, self.history, self.jobs.ram_results,
-                                 policy=self.config.resource_policy, sounds=self.config.sounds, stt_name=configured_stt)
+                                 policy=self.config.resource_policy, sounds=self.config.sounds, stt_name=configured_stt,
+                                 effective_stt=self.config.model.name)
         self.overlay = Indicator(self.settings, lambda: self.recorder.level)
         self.window.destroyed.connect(self.overlay.deleteLater)
         self.window.overlay_changed.connect(self.overlay.refresh)
@@ -235,7 +237,7 @@ class DictationApp:
         except FileNotFoundError:
             self._stt_state = "local files unavailable"
             logger.warning("local_stt_resource_missing")
-            self.bridge.notice.emit("Local Whisper files are missing. Set model.name to a complete local snapshot.")
+            self.bridge.notice.emit("Local Whisper files are missing. Select a complete local folder in Models and restart.")
         except Exception as exc:
             self._stt_state = "insufficient memory" if memory_error(exc) else "unavailable"
             logger.error("stt_or_hotkey_start_failed")
@@ -296,7 +298,7 @@ class DictationApp:
                 ram = f"{memory.ram_free} / {memory.ram_total}" if memory.ram_free is not None else tr("unavailable")
                 gpu = f"{memory.gpu_used} / {memory.gpu_total}" if memory.gpu_used is not None else tr("unavailable")
                 rss = memory.process_rss if memory.process_rss is not None else tr("unavailable")
-                lines = [f"{self.config.resource_policy} · {tr(self.config.lm_service)} LM Studio · "
+                lines = [f"{tr(self.config.resource_policy.title())} · {tr(self.config.lm_service)} LM Studio · "
                          + tr("server {} · STT {}").format(tr("online" if up else "offline"),tr(self._stt_state)),
                          tr("System available RAM {} MiB · GPU 0 used {} MiB · app working set {} MiB").format(ram,gpu,rss)]
                 self.bridge.diagnostics.emit("\n".join(lines + states))
@@ -795,12 +797,17 @@ class DictationApp:
                         self.bridge.status_changed.emit("listening" if self._capture_job else "idle")
 
 
-if __name__ == "__main__":
+def main(*, version=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile-dir", type=Path, help="Use this directory for SQLite, legacy inputs and log")
     options, qt_args = parser.parse_known_args()
+    if version and options.profile_dir is None:
+        from history import default_profile
+        options.profile_dir = default_profile()
     configure_logging(options.profile_dir)
     app = QApplication([sys.argv[0], *qt_args])
+    if version:
+        app.setApplicationVersion(version)
     app.setQuitOnLastWindowClosed(False)
 
     # A live process owns the database for its entire session.
@@ -818,4 +825,8 @@ if __name__ == "__main__":
 
     profile = options.profile_dir
     database = profile / "artifacts.sqlite3" if profile is not None else None
-    sys.exit(DictationApp(app, database=database, legacy_dir=profile).run())
+    return DictationApp(app, database=database, legacy_dir=profile).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

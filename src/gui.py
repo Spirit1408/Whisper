@@ -155,7 +155,7 @@ class MainWindow(WorkspaceFrame):
     input_requested = Signal(str)
     profiles_changed = Signal()
 
-    def __init__(self, settings: SettingsStore, history: HistoryStore, ram_results, *, policy="balanced", sounds=True, stt_name="large-v3-turbo"):
+    def __init__(self, settings: SettingsStore, history: HistoryStore, ram_results, *, policy="balanced", sounds=True, stt_name="large-v3-turbo", effective_stt=None):
         super().__init__()
         from hotkey import defaults
         self.shortcut_diagnostic = ""
@@ -171,7 +171,7 @@ class MainWindow(WorkspaceFrame):
         self._current_entry = None
         self._trashed = None
         self.configured_stt = stt_name
-        self.stt_name = Path(settings.get("stt_path") or stt_name).name
+        self.stt_name = Path(effective_stt or settings.get("stt_path") or stt_name).name
         self.policy = policy
         self.sounds_default = sounds
         self._build_ui()
@@ -703,14 +703,14 @@ class MainWindow(WorkspaceFrame):
             path = local_file(folder)
             if not all((path/name).is_file() for name in ("model.bin","config.json","tokenizer.json")):
                 raise ValueError("incomplete")
-            self._preference("stt_path",str(path))
-            self.stt_choice.setText(path.name)
-        except (OSError, ValueError):
+            if self._preference("stt_path", str(path)):
+                self.stt_choice.setText(path.name)
+        except (OSError, ValueError, InvalidPreset):
             self.show_notice("Select a complete local Whisper snapshot.")
 
     def _reset_stt(self):
-        self._preference("stt_path",None)
-        self.stt_choice.setText(Path(self.configured_stt).name)
+        if self._preference("stt_path", None):
+            self.stt_choice.setText(Path(self.configured_stt).name)
 
     def _export(self):
         text = self.text_edit.toPlainText()

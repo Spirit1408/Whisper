@@ -6,6 +6,8 @@ app.log
 app-technical.log
 .dictation-*
 /build/m0-exe/
+/build/m6*/
+/build/release/
 state.json
 history.json
 *.sqlite3

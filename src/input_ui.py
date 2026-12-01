@@ -33,7 +33,7 @@ def build_input_page(host):
     row.addStretch()
     page.addLayout(row)
     page.addWidget(label("Quick Actions", "subheading"))
-    hint = label("Use a global shortcut in the source document to process its selection.", "caption")
+    hint = label("Selection uses the highlighted text in the source document. Clipboard uses the last copied plain text.", "caption")
     hint.setWordWrap(True)
     page.addWidget(hint)
     for title, dialog in (("Configure actions", ActionDialog), ("Application profiles", ProfileDialog),

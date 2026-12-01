@@ -189,7 +189,7 @@ Copied to clipboard.	Скопировано в буфер обмена.	Скоп
 Copied to clipboard. Copy status could not be saved.	Текст скопирован. Не удалось сохранить статус.	Текст скопійовано. Не вдалося зберегти статус.	Texto copiado. Falha ao salvar o status da cópia.
 Copy failed. The result is available in the editor.	Копирование не удалось. Результат доступен в редакторе.	Не вдалося скопіювати. Результат доступний у редакторі.	Falha ao copiar. O resultado está no editor.
 Ready. Hold {} to dictate.	Готово. Для диктовки удерживайте {}.	Готово. Для диктування утримуйте {}.	Pronto. Mantenha {} pressionado para ditar.
-Local Whisper files are missing. Set model.name to a complete local snapshot.	Файлы Whisper недоступны. Укажите полный локальный снимок в model.name.	Файли Whisper недоступні. Укажіть повний локальний знімок у model.name.	Faltam arquivos do Whisper. Indique um modelo local completo em model.name.
+Local Whisper files are missing. Select a complete local folder in Models and restart.	Файлы Whisper недоступны. Выберите полную локальную папку модели в разделе «Модели» и перезапустите приложение.	Файли Whisper недоступні. Виберіть повну локальну папку моделі в розділі «Моделі» та перезапустіть застосунок.	Faltam arquivos do Whisper. Selecione a pasta local completa em Modelos e reinicie o aplicativo.
 Dictation {}. Check local Whisper weights, GPU and hotkey.	Диктовка: {}. Проверьте веса Whisper, GPU и сочетание клавиш.	Диктування: {}. Перевірте ваги Whisper, GPU та сполучення клавіш.	Ditado: {}. Verifique os pesos do Whisper, a GPU e o atalho.
 Cancelled. Any saved Original is in history.	Отменено. Сохранённый оригинал доступен в истории.	Скасовано. Збережений оригінал доступний в історії.	Cancelado. O original salvo está no histórico.
 Queued operation cancelled.	Ожидающая операция отменена.	Операцію в черзі скасовано.	Operação na fila cancelada.
@@ -279,7 +279,7 @@ Process text	Обработать текст	Обробити текст	Process
 Process clipboard	Обработать буфер	Обробити буфер	Processar área de transferência
 Process selection	Обработать выделение	Обробити виділення	Processar seleção
 Quick Actions	Быстрые действия	Швидкі дії	Ações rápidas
-Use a global shortcut in the source document to process its selection.	Для обработки выделения нажмите глобальную комбинацию в исходном документе.	Щоб обробити виділення, натисніть глобальну комбінацію у вихідному документі.	Use um atalho global no documento de origem para processar a seleção.
+Selection uses the highlighted text in the source document. Clipboard uses the last copied plain text.	Комбинация для выделения обрабатывает выделенный фрагмент исходного документа. Команда буфера берёт последний скопированный обычный текст.	Комбінація для виділення обробляє виділений фрагмент вихідного документа. Команда буфера бере останній скопійований звичайний текст.	O atalho de seleção processa o trecho selecionado no documento de origem. A ação da área de transferência usa o último texto simples copiado.
 Configure actions	Настроить действия	Налаштувати дії	Configurar ações
 Application profiles	Профили приложений	Профілі застосунків	Perfis de aplicativos
 Restore previous shortcuts	Вернуть прежние клавиши	Повернути попередні клавіші	Restaurar atalhos anteriores
@@ -307,3 +307,6 @@ Restart to register more shortcuts	Перезапустите приложени
 Windows shortcut registration failed ({})	Windows отклонила регистрацию клавиш (код {}).	Windows відхилила реєстрацію клавіш (код {}).	O Windows recusou o registro do atalho (código {}).
 Input unavailable	Источник недоступен. Проверьте выделение, формат буфера или текст в редакторе.	Джерело недоступне. Перевірте виділення, формат буфера або текст у редакторі.	Entrada indisponível. Verifique a seleção, o formato da área de transferência ou o texto do editor.
 Speech model unavailable	Речевая модель недоступна.	Мовна модель недоступна.	Modelo de voz indisponível.
+Balanced	Сбалансированный	Збалансований	Equilibrado
+Performance	Производительность	Продуктивність	Desempenho
+Economy	Экономия ресурсов	Економія ресурсів	Economia de recursos

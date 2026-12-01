@@ -66,7 +66,8 @@ def rule():
 
 class WorkspaceFrame(QWidget):
     def _build_ui(self):
-        self.setWindowTitle("Local Input")
+        version = QApplication.applicationVersion()
+        self.setWindowTitle(f"Local Input · {version}" if version else "Local Input")
         self.resize(1150, 735)
         self.ui_ready = False
         self.section = "Artifacts"
@@ -186,6 +187,7 @@ class WorkspaceFrame(QWidget):
         content.addWidget(self.version_combo)
         self.text_edit = QPlainTextEdit()
         self.text_edit.setObjectName("editor")
+        self.text_edit.setTabChangesFocus(True)
         self.text_edit.setAccessibleName(tr("Editor"))
         self.text_edit.setPlaceholderText(tr("Select an artifact or start dictating."))
         self.text_edit.textChanged.connect(self._text_changed)
@@ -298,8 +300,10 @@ class WorkspaceFrame(QWidget):
         return combo
 
     def _preference(self, key, value):
-        if not self.settings.set(key, value):
-            self.show_notice("Preference could not be saved.")
+        if self.settings.set(key, value):
+            return True
+        self.show_notice("Preference could not be saved.")
+        return False
 
     def _check(self, form, title, key, default, callback=None):
         box = QCheckBox(tr(title))

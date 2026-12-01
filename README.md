@@ -6,6 +6,10 @@ for compatible Windows document fields. Speech recognition runs locally via
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) on your GPU, optional text
 cleanup via a local LLM in [LM Studio](https://lmstudio.ai/).
 
+## Windows Release Candidate 1.0.0-rc.1
+
+Откройте установленный ярлык или `LocalAIInput.exe` из папки поставки. Faster Whisper входит в программу и использует уже установленные локальные веса `large-v3-turbo`. Для Smart нужна текстовая модель в локальной LM Studio. Ниже приведены инструкции для запуска **из исходников**. [Первый запуск EXE, режимы, резервная копия и сборка](docs/RELEASE.md) · [Выпускные проверки, совместимость и ограничения](docs/M6-RESULTS.md)
+
 ## Документация проекта
 
 Это руководство описывает работающий Local Dictation из исходников. Local AI Input
@@ -66,7 +70,7 @@ Prepare the Whisper snapshot locally. Set `model.name` to a complete local model
 - Manual: `.venv\Scripts\python.exe src\main.py`
 
 Autostart with Windows is toggled by the "Start with Windows" checkbox in the app
-window (it points the registry Run entry at `run_hidden.vbs`).
+window. The source launcher registers `run_hidden.vbs`. The packaged app registers the quoted path of its EXE.
 
 Wait for Ready, hold `Ctrl+Win`, speak and release. The window shows the result, save status and Copy action. If hidden, it also sends a tray notification. Cancel dictation stops capture or discards an outstanding backend response. Release the hotkey before recording again. The default capture limit is 120 seconds at 16 kHz.
 

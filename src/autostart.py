@@ -15,6 +15,8 @@ _LAUNCHER = Path(__file__).resolve().parent.parent / "run_hidden.vbs"
 
 
 def _command() -> str:
+    if executable := getattr(sys, "workspace_executable", None):
+        return f'"{executable}"'
     return f'wscript.exe "{_LAUNCHER}"'
 
 
@@ -25,8 +27,8 @@ def is_enabled() -> bool:
 
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            winreg.QueryValueEx(key, APP_NAME)
-        return True
+            command, kind = winreg.QueryValueEx(key, APP_NAME)
+        return kind == winreg.REG_SZ and command.casefold() == _command().casefold()
     except OSError:
         return False
 
