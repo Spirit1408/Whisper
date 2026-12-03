@@ -104,7 +104,8 @@ class Coordinator:
         self.closed = False
         self.unsaved = {}
 
-    def admit(self, processor, auto=False, *, allow_wait=False, target=..., foreground=None, input_text=None, preview=False):
+    def admit(self, processor, auto=False, *, allow_wait=False, target=..., foreground=None, input_text=None,
+              preview=False, cursor_keys=None):
         with self.lock:
             if self.closed or self.waiting is not None:
                 return None
@@ -116,8 +117,11 @@ class Coordinator:
                 job.target = target
             elif auto and self.delivery is not None:
                 try:
-                    job.target = (self.delivery.capture(foreground=foreground) if foreground
-                                  else self.delivery.capture())
+                    if cursor_keys is not None:
+                        job.target = self.delivery.capture_cursor(foreground, cursor_keys)
+                    else:
+                        job.target = (self.delivery.capture(foreground=foreground) if foreground
+                                      else self.delivery.capture())
                 except (OSError, RuntimeError, ValueError):
                     pass
             if self.active is None:

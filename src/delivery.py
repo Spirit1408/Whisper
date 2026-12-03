@@ -1,6 +1,7 @@
-"""A short-lived addressable delivery attempt. No clipboard or keyboard transport."""
+"""Short-lived Windows delivery attempts owned by the dictation coordinator."""
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +16,29 @@ def plain(text):
 class WindowsDelivery:
     def __init__(self, excluded):
         self.excluded = excluded
+
+    def capture_cursor(self, foreground=None, recording_keys=()):
+        if sys.platform != "win32" or self.excluded is None:
+            return None
+        from win_target import WindowsTarget
+        native = WindowsTarget()
+        tick = native.input_tick()
+        app = native.foreground_app()
+        if (not app or tick is None or app.pid == os.getpid() or foreground and foreground != app
+                or Path(app.image).name.casefold() in self.excluded):
+            return None
+        attempt = CursorAttempt(subprocess.Popen(
+            [sys.executable, "-B", "-u", str(Path(__file__).with_name("cursor_delivery.py"))],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW))
+        try:
+            if attempt.exchange({"app": asdict(app), "tick": tick, "keys": recording_keys}, timeout=2) == "ready":
+                return attempt
+        except BaseException:
+            attempt.close()
+            raise
+        attempt.close()
+        return None
 
     def capture(self, *, foreground=None, selection=False, fallback=False, expected=None):
         if sys.platform != "win32" or self.excluded is None:
@@ -102,3 +126,9 @@ class Attempt:
             self.process.wait()
         finally:
             self.process.stdout.close()
+
+
+class CursorAttempt(Attempt):
+    def deliver(self, text):
+        result = self.exchange({"text": text}, timeout=4)
+        return result if result in ("skipped", "paste_dispatched") else "unknown"

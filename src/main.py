@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from audio_recorder import AudioRecorder, resolve_device
@@ -574,7 +575,7 @@ class DictationApp:
             if self.transcriber is None:
                 self.bridge.notice.emit("Speech model unavailable")
                 return
-            self._on_hotkey_press(action[7:] if action.startswith("preset/") else None)
+            self._on_hotkey_press(action[7:] if action.startswith("preset/") else None, action)
             self._record_owner = action if self._capture_job else None
         else:
             self._external_command(action)
@@ -625,7 +626,8 @@ class DictationApp:
                     context.target = None
                 self._start_worker(None, job)
 
-    def _admit(self, *, auto=False, repeat=None, input_text=None, context=None, explicit=None, preview_only=False):
+    def _admit(self, *, auto=False, repeat=None, input_text=None, context=None, explicit=None, preview_only=False,
+               recording_action="ptt"):
         state = self.window.selection
         with state.lock:
             active = state.active
@@ -654,7 +656,9 @@ class DictationApp:
             if processor.enabled and processor.model and self._checked_models:
                 key = next((k for k, v in self._loaded_models.items() if v == processor.model), None)
                 processor.check_instance = lambda identifier, timeout: self.lm.still_ready(key, identifier, timeout)
-            job = self.jobs.admit(processor, auto=auto and policy == "auto",
+            cursor = policy == "cursor" and source == "voice" and not repeat
+            job = self.jobs.admit(processor, auto=auto and (policy == "auto" or cursor),
+                                  cursor_keys=self.hotkey.recording_keys(recording_action) if cursor else None,
                                   allow_wait=self._worker is not None, target=target, foreground=foreground,
                                   input_text=input_text, preview=policy == "preview")
             if job is None:
@@ -687,11 +691,11 @@ class DictationApp:
             if job:
                 self._start_worker(None, job)
 
-    def _on_hotkey_press(self, preset=None) -> None:
+    def _on_hotkey_press(self, preset=None, action="ptt") -> None:
         with self._capture_lock:
             if self._closing.is_set() or self.transcriber is None or self._capture_job is not None:
                 return
-            job = self._admit(auto=True, explicit=preset)
+            job = self._admit(auto=True, explicit=preset, recording_action=action)
             if job is None:
                 return
             try:
@@ -806,6 +810,7 @@ def main(*, version=None):
         options.profile_dir = default_profile()
     configure_logging(options.profile_dir)
     app = QApplication([sys.argv[0], *qt_args])
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("local-ai-input.ico"))))
     if version:
         app.setApplicationVersion(version)
     app.setQuitOnLastWindowClosed(False)

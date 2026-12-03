@@ -11,7 +11,7 @@ if (!$Gpu) {
     $env:HF_HUB_CACHE = Join-Path $env:HF_HOME 'hub'
 }
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing
 $env:QT_ACCESSIBILITY = '1'
 Add-Type -TypeDefinition @"
 using System;
@@ -24,6 +24,13 @@ public class RcWindow {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder b, int n);
     [DllImport("user32.dll")]
     static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")]
+    static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
+    public static IntPtr WindowIcon(IntPtr window) {
+        IntPtr icon;
+        SendMessageTimeout(window, 0x7f, (IntPtr)1, IntPtr.Zero, 2, 1000, out icon); // WM_GETICON, ICON_BIG
+        return icon;
+    }
     public static void Return(IntPtr h) {
         PostMessage(h, 0x100, (IntPtr)13, IntPtr.Zero);
         PostMessage(h, 0x101, (IntPtr)13, IntPtr.Zero);
@@ -93,6 +100,30 @@ function Open-Window {
 }
 try {
     $root = Open-Window
+    $handle = [RcWindow]::WindowIcon([RcWindow]::Find($script:child.Id))
+    if ($handle -eq [IntPtr]::Zero) { throw 'Missing native workspace icon' }
+    $actual = [Drawing.Icon]::FromHandle($handle).ToBitmap()
+    $source = [Drawing.Icon]::new((Join-Path (Split-Path $Exe) 'src/local-ai-input.ico'), $actual.Size)
+    $expected = $source.ToBitmap()
+    try {
+        $difference = 0
+        for ($y = 0; $y -lt $actual.Height; $y++) {
+            for ($x = 0; $x -lt $actual.Width; $x++) {
+                $a = $actual.GetPixel($x, $y)
+                $b = $expected.GetPixel($x, $y)
+                $difference += [Math]::Abs($a.A - $b.A)
+                if ($a.A -gt 127 -and $b.A -gt 127) {
+                    $difference += [Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B)
+                }
+            }
+        }
+        if ($difference / (4 * $actual.Width * $actual.Height) -gt 8) { throw 'Native window icon differs from ICO' }
+    } finally {
+        $expected.Dispose()
+        $source.Dispose()
+        $actual.Dispose()
+    }
+    Write-Output 'PASS native workspace window icon matches packaged ICO'
     if ($Gpu) {
         $log = Join-Path $profilePath 'app-technical.log'
         $until = [datetime]::UtcNow.AddSeconds(60)

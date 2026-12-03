@@ -402,7 +402,8 @@ class WorkspaceFrame(QWidget):
         self._populate_devices()
         self.mic_combo.currentIndexChanged.connect(self._on_device_selected)
         self.delivery_combo = self._combo(
-            [("artifact", "Artifact Only"), ("auto", "Auto Paste · verified fields")],
+            [("artifact", "Artifact Only"), ("auto", "Auto Paste · verified fields"),
+             ("cursor", "Dictate into the focused field")],
             self.settings.get("delivery_mode", "artifact"),
             lambda _: self._set_delivery(),
         )

@@ -471,9 +471,13 @@ class MainWindow(WorkspaceFrame):
     def _set_delivery(self):
         mode = self.delivery_combo.currentData()
         with self.selection.lock:
-            if mode == "artifact":
+            previous = self.settings.get("delivery_mode", "artifact")
+            if mode != previous:
                 self.manual_delivery_requested.emit()
-            self.settings.set("delivery_mode", mode)
+            if not self._preference("delivery_mode", mode):
+                self.delivery_combo.blockSignals(True)
+                self.delivery_combo.setCurrentIndex(self.delivery_combo.findData(previous))
+                self.delivery_combo.blockSignals(False)
 
     def _on_ensure_clicked(self) -> None:
         """Refresh clicked: start the server and load a model in the background."""

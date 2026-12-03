@@ -115,7 +115,7 @@ def valid_preference(key, value):
     if key == "active_preset":
         return valid_id(value)
     if key == "delivery_mode":
-        return value in ("artifact", "auto")
+        return value in ("artifact", "auto", "cursor")
     if key == "lm_studio":
         return isinstance(value, bool)
     if key in ("lm_model", "audio_device"):

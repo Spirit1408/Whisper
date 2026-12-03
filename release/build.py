@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "experiments/m0"))
 from build_probe import PACKAGES, QT_FILES
 
-APP = """artifact_library audio_recorder autostart clipboard_input command_palette config delivery
+APP = """artifact_library audio_recorder autostart clipboard_input command_palette config cursor_delivery delivery
 delivery_worker design dictation gui history hotkey i18n input_commands input_policy input_ui
 json_store lmstudio local_files local_http main overlay postprocessor preset_ui presets resources
 rich_edit selection_input settings transcriber tray uia_guard win_target workspace""".split()
@@ -68,7 +68,7 @@ def build(dest):
     for name in [*PACKAGES, *extensions, "nvidia/cublas/bin", "nvidia/cudnn/bin", "nvidia/cuda_nvrtc/bin"]:
         copy(site / name, dest / "packages" / name)
     qt = site / "PySide6"
-    for name in (*QT_FILES, "plugins/styles/qmodernwindowsstyle.dll"):
+    for name in (*QT_FILES, "plugins/styles/qmodernwindowsstyle.dll", "plugins/imageformats/qico.dll"):
         copy(qt / name, dest / "packages/PySide6" / name)
     for dll in sorted(qt.glob("*140*.dll")):
         if not (dest / dll.name).exists():
@@ -83,6 +83,7 @@ def build(dest):
                 copy(dist.locate_file(item), dest / "packages" / item)
     for name in [*(n + ".py" for n in APP), "workspace.tsv", "selection_uia.ps1"]:
         copy_text(ROOT / "src" / name, dest / "src" / name)
+    copy(ROOT / "src/local-ai-input.ico", dest / "src/local-ai-input.ico")
     # Only the two public aggregate rows consumed by the Models page.
     aggregates = []
     for line in (ROOT / "experiments/m3/results.jsonl").read_text().splitlines():
@@ -102,7 +103,8 @@ def build(dest):
     copy_text(ROOT / "docs/RELEASE.md", dest / "README.md")
     subprocess.run([dotnet / "dotnet.exe", compiler, "/nologo", "/deterministic+", "/optimize+",
                     "/target:winexe", "/platform:x64", "/nostdlib", "/reference:" + str(framework / "mscorlib.dll"),
-                    "/pathmap:" + str(HERE) + "=/release", "/out:LocalAIInput.exe", str(HERE / "Launcher.cs")],
+                    "/pathmap:" + str(HERE) + "=/release", "/win32icon:src/local-ai-input.ico",
+                    "/out:LocalAIInput.exe", str(HERE / "Launcher.cs")],
                    cwd=dest, check=True)
     manifest = "".join(f"{digest(p)}  {p.relative_to(dest).as_posix()}\n"
                        for p in sorted(dest.rglob("*")) if p.is_file())

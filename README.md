@@ -44,7 +44,7 @@ M1c — первый стабильный релиз с Raw и Smart. Исход
 - Closing the window hides the app to tray; it keeps working. Quit via tray menu
 - Tray icon with state indication (blue = idle, red = recording, orange = processing)
 - History and preferences persist in SQLite. Select Original or a preset result in the editor. Full-text search includes all saved versions. Pages contain up to 50 artifacts.
-- **Artifact Only** is the default. **Auto Paste** addresses the verified document range directly. Only an explicit **Copy** replaces the clipboard.
+- **Artifact Only** is the default. **Auto Paste · verified fields** addresses a verified document range. **Dictate into the focused field** delivers voice to compatible browser and desktop editors. Only an explicit **Copy** replaces the clipboard.
 
 ## Requirements
 
@@ -90,7 +90,9 @@ App profiles match the full executable path at command time. Set a preset and a 
 
 ### Delivering a dictation
 
-Choose **Auto Paste · verified fields**, place the caret or select a short span in a test document, then hold the hotkey and speak after the recording signal. Addressed delivery is enabled for the verified packaged Windows Notepad document (`RichEditD2DPT`). System Rich Edit was exercised separately in a test host. WordPad remains outside the enabled delivery matrix. Each dictation checks the active process, window, field, range and clipboard sequence. Single-line text can be inserted or replace the verified selection. A failed check leaves the result available for Copy. Terminals, browsers, chats, password and elevated windows use manual delivery.
+For voice in a browser or message draft, choose **Settings → Delivery → Dictate into the focused field**. Place the caret or select text, then dictate. A saved result is dispatched once while Windows still identifies the original editable field. Changing tabs, clicking or typing during processing can leave the result in history for Copy. This mode preserves the clipboard. You send the message yourself. [Multiline behavior and compatibility](docs/RELEASE.md#голосовой-ввод-в-браузере-или-мессенджере)
+
+Choose **Auto Paste · verified fields** for addressed delivery to the verified packaged Windows Notepad document (`RichEditD2DPT`). Each dictation checks the active process, window, field, range and clipboard sequence. Single-line text can be inserted or replace the verified selection. A failed check leaves the result available for Copy.
 
 **Delivery confirmed** means the exact text was read back from the addressed range. After **Paste dispatched** or **Delivery unknown**, check the original field before pasting manually. Restarting never resends. Choose **Artifact Only** to turn off recipient inspection. Use **Copy** on the current editor text, including edits or an unsaved result. See the [Windows test matrix and release check](docs/TESTING.md).
 

@@ -108,6 +108,19 @@ class GlobalHotkeys(QAbstractNativeEventFilter):
             self.started = True
             self.timer.start()
 
+    def recording_keys(self, action):
+        chord = self.actions.get(action)
+        if not chord:
+            return ()
+        keys = [chord.key] if chord.key else []
+        generic = {"alt": 0x12, "ctrl": 0x11, "shift": 0x10}
+        for name, sides in MOD_KEYS.items():
+            if name in chord.parts:
+                keys.extend(sides)
+                if name in generic:
+                    keys.append(generic[name])
+        return tuple(keys)
+
     def apply(self, bindings, persist=None):
         proposed = parse_bindings(bindings)
         if self.held:
